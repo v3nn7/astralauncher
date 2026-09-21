@@ -1,0 +1,26 @@
+{
+  "name": "astra-launcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.8.1",
+    "@tauri-apps/plugin-dialog": "^2.7.3",
+    "skinview3d": "^3.4.2",
+    "svelte": "^5.39.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.1.4",
+    "@tauri-apps/cli": "^2.8.4",
+    "@types/node": "^24.10.0",
+    "svelte-check": "^4.3.1",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.7"
+  }
+}

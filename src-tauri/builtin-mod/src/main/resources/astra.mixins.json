@@ -1,0 +1,14 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "pl.astra.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AstraMinecraftMixin",
+    "AstraTitleScreenMixin",
+    "AstraButtonMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

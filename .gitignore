@@ -1,0 +1,9 @@
+node_modules
+dist
+.svelte-kit
+.vite
+target
+src-tauri/gen
+*.log
+.tmp
+src-tauri/builtin-mod/.build

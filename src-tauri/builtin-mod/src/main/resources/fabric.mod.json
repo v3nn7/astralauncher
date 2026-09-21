@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "astra-client",
+  "version": "0.1.1",
+  "name": "Astra Client",
+  "description": "Kosmiczne menu, animowane przyciski i motyw Astra dla Minecraft Java.",
+  "environment": "client",
+  "authors": ["Astra Launcher"],
+  "license": "All-Rights-Reserved",
+  "mixins": ["astra.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": ">=1.20 <27",
+    "java": ">=21"
+  }
+}

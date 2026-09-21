@@ -1,0 +1,13 @@
+{
+  "family": "1.21.x",
+  "minecraftRange": ">=1.21 <1.22",
+  "namespace": "intermediary",
+  "titleScreen": "net.minecraft.class_442",
+  "screenInit": "method_25426",
+  "screenTick": "method_25393",
+  "button": "net.minecraft.class_339",
+  "buttonRender": "method_25394",
+  "minecraftClient": "net.minecraft.class_310",
+  "windowTitle": "method_24287",
+  "features": ["astra-logo", "cosmic-panorama", "hide-realms", "animated-exit-slider"]
+}
