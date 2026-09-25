@@ -1,15 +1,28 @@
 param(
   [string]$MinecraftJar = "$env:APPDATA\.minecraft\versions\1.21.11\1.21.11.jar",
   [string]$MixinJar = "$env:APPDATA\AstraLauncher\game\libraries\net\fabricmc\sponge-mixin\0.17.4+mixin.0.8.7\sponge-mixin-0.17.4+mixin.0.8.7.jar",
-  [string]$OutputJar = "$PSScriptRoot\..\resources\astra-client-multiversion.jar"
+  [string]$OutputJar = ""
 )
 
 $ErrorActionPreference = 'Stop'
+
+# Ten sam skrypt dziala w dwoch miejscach:
+#  - w repo launchera (src-tauri/builtin-mod) -> jar do src-tauri/resources
+#  - w repo moda (v3nn7/astrabuiltin, root)   -> jar do ./resources
+if (-not $OutputJar) {
+  $parent = Split-Path -Parent $PSScriptRoot
+  if (Test-Path -LiteralPath (Join-Path $parent 'tauri.conf.json')) {
+    $OutputJar = Join-Path $PSScriptRoot '../resources/astra-client-multiversion.jar'
+  } else {
+    $OutputJar = Join-Path $PSScriptRoot 'resources/astra-client-multiversion.jar'
+  }
+}
+$OutputJar = [IO.Path]::GetFullPath($OutputJar)
 $buildRoot = Join-Path $PSScriptRoot '.build'
 $classes = Join-Path $buildRoot 'classes'
 $resources = Join-Path $buildRoot 'resources'
-$sourceRoot = Join-Path $PSScriptRoot 'src\main\java'
-$resourceRoot = Join-Path $PSScriptRoot 'src\main\resources'
+$sourceRoot = Join-Path $PSScriptRoot 'src/main/java'
+$resourceRoot = Join-Path $PSScriptRoot 'src/main/resources'
 $stubRoot = Join-Path $PSScriptRoot 'dev-stubs'
 
 New-Item -ItemType Directory -Force -Path $classes, $resources | Out-Null
@@ -23,14 +36,20 @@ foreach ($target in @($classes, $resources)) {
 Remove-Item -Path (Join-Path $classes '*') -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item -Path (Join-Path $resources '*') -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item -Path (Join-Path $resourceRoot '*') -Destination $resources -Recurse -Force
-Copy-Item -Path (Join-Path $PSScriptRoot 'assets') -Destination (Join-Path $resources 'assets') -Recurse -Force
+Copy-Item -Path (Join-Path $PSScriptRoot 'assets\*') -Destination (Join-Path $resources 'assets') -Recurse -Force
 Copy-Item -Path (Join-Path $PSScriptRoot 'multiversion') -Destination (Join-Path $resources 'multiversion') -Recurse -Force
 
 $javaFiles = @(Get-ChildItem -Path $sourceRoot -Filter '*.java' -Recurse | Select-Object -ExpandProperty FullName)
 $stubFiles = @(Get-ChildItem -Path $stubRoot -Filter '*.java' -Recurse | Select-Object -ExpandProperty FullName)
-javac -proc:none -encoding UTF-8 -source 21 -target 21 -cp "$MinecraftJar;$MixinJar" -d $classes ($javaFiles + $stubFiles)
+$classpathEntries = @()
+foreach ($entry in @($MinecraftJar, $MixinJar)) {
+  if (Test-Path -LiteralPath $entry) { $classpathEntries += $entry }
+}
+$classpath = ($classpathEntries -join ';')
+Write-Output ("Compiling {0} sources ({1} classpath entries)..." -f $javaFiles.Count, $classpathEntries.Count)
+javac -proc:none -encoding UTF-8 -source 21 -target 21 -cp $classpath -d $classes ($javaFiles + $stubFiles)
 if ($LASTEXITCODE -ne 0) {
-  throw "Nie udało się skompilować wbudowanego moda Fabric (kod $LASTEXITCODE)."
+  throw "Nie udalo sie skompilowac wbudowanego moda Fabric (kod $LASTEXITCODE)."
 }
 Remove-Item -LiteralPath (Join-Path $classes 'net') -Recurse -Force -ErrorAction SilentlyContinue
 

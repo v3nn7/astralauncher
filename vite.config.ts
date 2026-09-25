@@ -9,5 +9,14 @@ export default defineConfig({
     strictPort: true,
     host: '0.0.0.0'
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/')) return 'three';
+        }
+      }
+    }
+  },
   envPrefix: ['VITE_', 'TAURI_']
 });

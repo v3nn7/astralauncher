@@ -13,7 +13,7 @@ Nowoczesny launcher Minecraft: Java Edition z interfejsem Svelte/Vite i backende
 - pasek postępu instalacji klienta, bibliotek i assetów oraz konsola stdout/stderr procesu gry;
 - dodawanie lokalnych plików `.jar` do katalogu `mods` profilu;
 - wyszukiwarka Modrinth z polecanymi modami dla aktywnej wersji i loadera;
-- wbudowany Fabric mod `Astra Client` z kosmicznym menu, logo Astra, usuniętymi Realms i animowanym akcentem suwaka wyjścia;
+- wbudowany Fabric mod `Astra Client` ze stonowanym menu, konfigurowalnym HUD-em, trwałością zbroi i trybem pełnej jasności;
 - mapy wielowersyjne moda w `src-tauri/builtin-mod/multiversion` dla `1.20.x`, `1.21.x` i `26.x`;
 - elegancki panel startowy, awatar, ustawienia RAM, mody i przycisk wyjścia.
 

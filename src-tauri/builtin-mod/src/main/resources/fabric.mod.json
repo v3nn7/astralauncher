@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "id": "astra-client",
-  "version": "0.1.1",
+  "version": "0.5.1",
   "name": "Astra Client",
-  "description": "Kosmiczne menu, animowane przyciski i motyw Astra dla Minecraft Java.",
+  "description": "Stonowany interfejs, konfigurowalny HUD, pełna jasność i panel ustawień pod Prawym Shiftem.",
   "environment": "client",
   "authors": ["Astra Launcher"],
   "license": "All-Rights-Reserved",

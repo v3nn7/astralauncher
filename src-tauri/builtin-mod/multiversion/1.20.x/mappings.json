@@ -9,5 +9,5 @@
   "buttonRender": "method_25394",
   "minecraftClient": "net.minecraft.class_310",
   "windowTitle": "method_24287",
-  "features": ["astra-logo", "cosmic-panorama", "hide-realms", "animated-exit-slider"]
+  "features": ["astra-logo", "cosmic-panorama", "animated-exit-slider", "centered-column", "astra-hud", "shift-menu", "hud-editor", "profiles", "module-browser", "armor-durability", "keystrokes", "cps", "fullbright", "right-shift-rebind", "soft-menu", "compact-menu", "native-font", "astra-0.5.1"]
 }

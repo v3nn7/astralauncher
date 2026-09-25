@@ -9,10 +9,10 @@ foreach ($target in $targets) {
   if (-not (Test-Path -LiteralPath $target)) { continue }
   $running = Get-Process -Name astralauncher -ErrorAction SilentlyContinue |
     Where-Object { $_.Path -eq $target }
-  if ($running) { throw "Zamknij launcher przed aktualizacją: $target" }
+  if ($running) { throw "Zamknij launcher przed aktualizacja: $target" }
   Copy-Item -LiteralPath $target -Destination ($target + '.before-menu-fix.bak') -Force
   Copy-Item -LiteralPath $source -Destination $target -Force
   if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $expectedHash) {
-    throw "Nie udało się zweryfikować aktualizacji: $target"
+    throw "Nie udalo sie zweryfikowac aktualizacji: $target"
   }
 }

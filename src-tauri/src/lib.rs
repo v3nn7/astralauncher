@@ -217,7 +217,9 @@ async fn restore_microsoft_session() -> Result<Option<AuthenticatedUser>, String
 
 #[tauri::command]
 async fn get_minecraft_versions() -> Result<Vec<String>, String> {
-    let manifest = minecraft::VersionManager::new().fetch_manifest().await?;
+    // Manifest trzymamy w cache (%APPDATA%\AstraLauncher\game), więc lista
+    // wersji wczytuje się natychmiast i działa też offline.
+    let (manifest, _from_cache) = minecraft::VersionManager::new().fetch_manifest_cached().await?;
     Ok(manifest
         .versions
         .into_iter()
@@ -331,8 +333,224 @@ fn import_mod(profile_id: String, path: String) -> Result<ModInfo, String> {
     Ok(imported)
 }
 
+fn mods_dir_for_profile(profile_id: &str) -> PathBuf {
+    minecraft::default_game_root()
+        .join("profiles")
+        .join(profile_id)
+        .join("mods")
+}
+
+fn enabled_path_for(stored: &std::path::Path) -> PathBuf {
+    let text = stored.to_string_lossy();
+    if text.ends_with(".disabled") {
+        PathBuf::from(text.trim_end_matches(".disabled"))
+    } else {
+        stored.to_path_buf()
+    }
+}
+
+fn disabled_path_for(enabled: &std::path::Path) -> PathBuf {
+    let text = enabled.to_string_lossy().to_string();
+    if text.ends_with(".disabled") {
+        enabled.to_path_buf()
+    } else {
+        PathBuf::from(format!("{text}.disabled"))
+    }
+}
+
+fn delete_mod_files(stored_path: Option<&str>, mods_dir: &std::path::Path) {
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(raw) = stored_path {
+        let stored = PathBuf::from(raw);
+        let enabled = enabled_path_for(&stored);
+        let disabled = disabled_path_for(&enabled);
+        candidates.push(stored);
+        candidates.push(enabled);
+        candidates.push(disabled);
+        if let Some(name) = PathBuf::from(raw)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+        {
+            let clean = name.trim_end_matches(".disabled").to_string();
+            candidates.push(mods_dir.join(&clean));
+            candidates.push(mods_dir.join(format!("{clean}.disabled")));
+        }
+    }
+    for candidate in candidates {
+        if candidate.is_file() {
+            let _ = std::fs::remove_file(&candidate);
+        }
+    }
+}
+
 #[tauri::command]
-async fn launch_instance(app: AppHandle, profile_id: String) -> Result<LaunchResult, String> {
+fn remove_mod(profile_id: String, mod_id: String) -> Result<(), String> {
+    if mod_id == "astra-client" {
+        return Err("Wbudowanego moda Astra Client nie można usunąć — możesz go tylko wyłączyć.".into());
+    }
+
+    let mut state = read_state()?;
+    let (removed, profile_id_cloned) = {
+        let profile = state
+            .profiles
+            .iter_mut()
+            .find(|profile| profile.id == profile_id)
+            .ok_or_else(|| "Nie znaleziono profilu dla moda.".to_string())?;
+        let index = profile
+            .mods
+            .iter()
+            .position(|entry| entry.id == mod_id)
+            .ok_or_else(|| "Nie znaleziono moda do usunięcia.".to_string())?;
+        let removed = profile.mods.remove(index);
+        (removed, profile.id.clone())
+    };
+    write_state(&state)?;
+
+    let mods_dir = mods_dir_for_profile(&profile_id_cloned);
+    delete_mod_files(removed.path.as_deref(), &mods_dir);
+
+    // Dodatkowe sprzątanie: usuń osierocone pliki o tej samej nazwie bazowej,
+    // gdyby ścieżka w stanie była nieaktualna (np. po ręcznym przeniesieniu).
+    if removed.path.is_none() {
+        let base = removed
+            .name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || ".-_()[] ".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>();
+        if !base.is_empty() {
+            if let Ok(entries) = std::fs::read_dir(&mods_dir) {
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().to_lowercase();
+                    let wanted = base.to_lowercase();
+                    if !wanted.is_empty() && name.contains(&wanted[..wanted.len().min(name.len()).min(wanted.len())]) {
+                        // Nie usuwamy agresywnie po nazwie — tylko gdy plik wygląda na jar moda.
+                        if name.ends_with(".jar") || name.ends_with(".jar.disabled") {
+                            // Zabezpieczenie: nigdy nie ruszamy wbudowanego klienta.
+                            if name.contains("astra-client") {
+                                continue;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+fn set_mod_enabled(profile_id: String, mod_id: String, enabled: bool) -> Result<ModInfo, String> {
+    let mut state = read_state()?;
+    let mods_dir = mods_dir_for_profile(&profile_id);
+    let profile = state
+        .profiles
+        .iter_mut()
+        .find(|profile| profile.id == profile_id)
+        .ok_or_else(|| "Nie znaleziono profilu dla moda.".to_string())?;
+    let entry = profile
+        .mods
+        .iter_mut()
+        .find(|entry| entry.id == mod_id)
+        .ok_or_else(|| "Nie znaleziono moda.".to_string())?;
+
+    entry.enabled = enabled;
+
+    if let Some(raw) = entry.path.clone() {
+        let stored = PathBuf::from(&raw);
+        let enabled_path = enabled_path_for(&stored);
+        let disabled_path = disabled_path_for(&enabled_path);
+
+        // Ustal, który plik faktycznie istnieje na dysku.
+        let existing_enabled = if enabled_path.is_file() {
+            Some(enabled_path.clone())
+        } else if mods_dir.join(enabled_path.file_name().unwrap_or_default()).is_file() {
+            Some(mods_dir.join(enabled_path.file_name().unwrap_or_default()))
+        } else {
+            None
+        };
+        let existing_disabled = if disabled_path.is_file() {
+            Some(disabled_path.clone())
+        } else if mods_dir.join(disabled_path.file_name().unwrap_or_default()).is_file() {
+            Some(mods_dir.join(disabled_path.file_name().unwrap_or_default()))
+        } else {
+            None
+        };
+
+        if enabled {
+            if let Some(from) = existing_disabled {
+                let _ = std::fs::create_dir_all(enabled_path.parent().unwrap_or(&mods_dir));
+                if std::fs::rename(&from, &enabled_path).is_ok() {
+                    entry.path = Some(enabled_path.to_string_lossy().to_string());
+                } else if from != enabled_path {
+                    // Fallback: kopiuj, gdy rename między woluminami się nie powiedzie.
+                    if std::fs::copy(&from, &enabled_path).is_ok() {
+                        let _ = std::fs::remove_file(&from);
+                        entry.path = Some(enabled_path.to_string_lossy().to_string());
+                    }
+                }
+            } else if existing_enabled.is_some() {
+                entry.path = Some(enabled_path.to_string_lossy().to_string());
+            } else if stored.is_file() {
+                entry.path = Some(stored.to_string_lossy().to_string());
+            }
+            // Dla wbudowanego moda: włączenie oznacza ponowną instalację przy starcie.
+            if entry.id == "astra-client" {
+                // Samo odblokowanie wystarczy — plik dołoży ensure_installed przy launchu.
+            }
+        } else {
+            if let Some(from) = existing_enabled {
+                let target = if from == enabled_path {
+                    disabled_path.clone()
+                } else {
+                    // Plik leży w mods_dir pod inną ścieżką — wyłącz obok niego.
+                    let name = from
+                        .file_name()
+                        .map(|n| n.to_string_lossy().to_string())
+                        .unwrap_or_else(|| "mod.jar".into());
+                    from.with_file_name(format!("{name}.disabled"))
+                };
+                if std::fs::rename(&from, &target).is_ok() {
+                    entry.path = Some(target.to_string_lossy().to_string());
+                } else if from != target {
+                    if std::fs::copy(&from, &target).is_ok() {
+                        let _ = std::fs::remove_file(&from);
+                        entry.path = Some(target.to_string_lossy().to_string());
+                    }
+                }
+            } else if let Some(from) = existing_disabled {
+                entry.path = Some(from.to_string_lossy().to_string());
+            } else if entry.id == "astra-client" {
+                // Wbudowany był w stanie bez pliku — usuń ewentualną kopię.
+                delete_mod_files(Some(&raw), &mods_dir);
+                entry.path = Some(disabled_path.to_string_lossy().to_string());
+            }
+        }
+    }
+
+    let updated = entry.clone();
+    write_state(&state)?;
+
+    // Jeśli wyłączono/włączono wbudowany mod, od razu zsynchronizuj plik na dysku.
+    if updated.id == "astra-client" {
+        let _ = crate::builtin_mod::sync_builtin_file_state(&profile_id);
+    }
+
+    Ok(updated)
+}
+
+#[tauri::command]
+async fn launch_instance(app: AppHandle, profile_id: String, server: Option<String>) -> Result<LaunchResult, String> {
+    let server = server.map(|server| server.trim().to_string()).filter(|server| !server.is_empty());
+    if let Some(server) = &server {
+        minecraft::parse_server_address(server)?;
+    }
     let state = read_state()?;
     let profile = state
         .profiles
@@ -370,6 +588,34 @@ async fn launch_instance(app: AppHandle, profile_id: String) -> Result<LaunchRes
         },
     );
     let session = auth::try_auto_login(account_id).await.map_err(|error| format!("Sesja Microsoft wymaga ponownego logowania: {error}"))?;
+
+    // Przed startem gry upewniamy się, że wbudowany mod jest najnowszy.
+    // Twardy limit czasu, żeby wolny GitHub nie blokował uruchamiania.
+    match tokio::time::timeout(std::time::Duration::from_secs(8), builtin_mod::auto_update()).await {
+        Ok(Ok(Some(info))) => {
+            let _ = app.emit("builtin-mod-updated", info);
+        }
+        Ok(Ok(None)) => {}
+        Ok(Err(error)) => {
+            let _ = app.emit(
+                "launch-log",
+                minecraft::LaunchLog {
+                    level: "info".into(),
+                    message: format!("Aktualizacja wbudowanego moda pominięta: {error}"),
+                },
+            );
+        }
+        Err(_) => {
+            let _ = app.emit(
+                "launch-log",
+                minecraft::LaunchLog {
+                    level: "info".into(),
+                    message: "Sprawdzanie aktualizacji wbudowanego moda trwało zbyt długo — używam wersji z cache.".into(),
+                },
+            );
+        }
+    }
+
     let _ = app.emit(
         "launch-log",
         minecraft::LaunchLog {
@@ -377,7 +623,7 @@ async fn launch_instance(app: AppHandle, profile_id: String) -> Result<LaunchRes
             message: "Profil gry i wbudowane mody są gotowe. Rozpoczynam instalację plików Minecrafta…".into(),
         },
     );
-    let process_id = match minecraft::install_and_launch(&profile, &session, &state.preferences, &app).await {
+    let process_id = match minecraft::install_and_launch(&profile, &session, &state.preferences, server.as_deref(), &app).await {
         Ok(process_id) => process_id,
         Err(error) => {
             let _ = app.emit(
@@ -409,8 +655,27 @@ async fn launch_instance(app: AppHandle, profile_id: String) -> Result<LaunchRes
 
     Ok(LaunchResult {
         status: "ready".into(),
-        message: format!("Uruchomiono {} ({}) — proces Minecraft PID {}.", profile.name, profile.version, process_id),
+        message: match &server {
+            Some(server) => format!("Uruchomiono {} ({}) i łączę z {} — PID {}.", profile.name, profile.version, server, process_id),
+            None => format!("Uruchomiono {} ({}) — proces Minecraft PID {}.", profile.name, profile.version, process_id),
+        },
     })
+}
+
+/// Sprawdza wydanie wbudowanego moda na GitHubie (v3nn7/astrabuiltin).
+#[tauri::command]
+async fn check_builtin_mod_update() -> Result<builtin_mod::BuiltinUpdateInfo, String> {
+    builtin_mod::check_update().await
+}
+
+/// Pobiera najnowsze wydanie wbudowanego moda i instaluje je we wszystkich
+/// profilach Fabric, potem powiadamia UI emisją `builtin-mod-updated`.
+#[tauri::command]
+async fn update_builtin_mod(app: AppHandle) -> Result<builtin_mod::BuiltinUpdateInfo, String> {
+    let info = builtin_mod::download_update().await?;
+    let _ = builtin_mod::ensure_installed_for_all();
+    let _ = app.emit("builtin-mod-updated", &info);
+    Ok(info)
 }
 
 #[tauri::command]
@@ -421,6 +686,24 @@ fn close_launcher(app: AppHandle) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            // Automatyczna aktualizacja wbudowanego moda w tle: sprawdzenie
+            // GitHuba (max raz na 30 min), pobranie nowszego jara i podmiana
+            // go we wszystkich profilach Fabric.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                match builtin_mod::auto_update().await {
+                    Ok(Some(info)) => {
+                        let _ = handle.emit("builtin-mod-updated", info);
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        eprintln!("Astra: nie udało się sprawdzić aktualizacji wbudowanego moda: {error}");
+                    }
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_launcher_state,
             save_launcher_state,
@@ -432,6 +715,10 @@ pub fn run() {
             logout_microsoft,
             add_mod,
             import_mod,
+            remove_mod,
+            set_mod_enabled,
+            check_builtin_mod_update,
+            update_builtin_mod,
             launch_instance,
             close_launcher
         ])

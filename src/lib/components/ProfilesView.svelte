@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import SelectMenu from './SelectMenu.svelte';
+  import { loaderIcon, profileBackground } from '../art';
   import type { CreateProfileInput, ModLoader, Profile } from '../types';
 
   export let profiles: Profile[];
@@ -14,16 +15,16 @@
   let name = '';
   let version = '1.21.11';
   let loader: ModLoader = 'Fabric';
-  let color = '#9b8cff';
+  let color = '#f07a1c';
 
   const loaders: ModLoader[] = ['Fabric', 'Forge', 'NeoForge', 'Vanilla'];
-  const colors = ['#9b8cff', '#54e0bb', '#ffad68', '#ef7490', '#6fa8ff'];
+  const colors = ['#f07a1c', '#2fcf5a', '#4c91ef', '#a35cff', '#e0314b', '#f6c338', '#1fb5a8'];
 
   function openCreate() {
     name = '';
     version = '1.21.11';
     loader = 'Fabric';
-    color = '#9b8cff';
+    color = '#f07a1c';
     showCreate = true;
   }
 
@@ -35,123 +36,167 @@
   }
 </script>
 
-<div class="profiles-view page-enter">
+<div class="profiles-view">
   <div class="view-heading">
-    <div>
-      <span class="section-kicker">KONFIGURACJA GRY</span>
-      <h1>Wersje i profile</h1>
-      <p>Twórz osobne światy z własną wersją Minecrafta, loaderem i zestawem modów.</p>
+    <div class="heading-title">
+      <span class="heading-icon"><Icon name="layers" size={22} /></span>
+      <div>
+        <h1>Wersje i profile</h1>
+        <p>Twórz osobne światy z własną wersją Minecrafta, loaderem i zestawem modów.</p>
+      </div>
     </div>
-    <button class="primary-button" on:click={openCreate}><Icon name="plus" size={16} /> Nowy profil</button>
+    <button class="btn-orange" on:click={openCreate}><Icon name="plus" size={16} strokeWidth={2.4} /> Nowy profil</button>
   </div>
 
-  <div class="profile-overview">
-    <div class="overview-icon"><Icon name="layers" size={21} /></div>
-    <div><strong>{profiles.length} zapisane profile</strong><span>Każdy profil ma osobny katalog gry i konfigurację modów.</span></div>
-    <div class="overview-spacer"></div>
-    <div class="overview-stat"><strong>{profiles.reduce((total, profile) => total + profile.mods.length, 0)}</strong><span>modów łącznie</span></div>
-    <div class="overview-stat"><strong>{new Set(profiles.map((profile) => profile.version)).size}</strong><span>wersje</span></div>
+  <div class="stats">
+    <div class="stat" style="--i: 0"><span class="stat-icon"><Icon name="layers" size={17} /></span><div><strong>{profiles.length}</strong><span>profili</span></div></div>
+    <div class="stat" style="--i: 1"><span class="stat-icon green"><Icon name="package" size={17} /></span><div><strong>{profiles.reduce((total, profile) => total + profile.mods.length, 0)}</strong><span>modów łącznie</span></div></div>
+    <div class="stat" style="--i: 2"><span class="stat-icon blue"><Icon name="gamepad" size={17} /></span><div><strong>{new Set(profiles.map((profile) => profile.version)).size}</strong><span>wersji gry</span></div></div>
   </div>
 
   <div class="profile-grid">
-    {#each profiles as profile}
-      <article class:active={profile.id === activeProfileId} class="profile-card">
-        <div class="profile-card-accent" style={`--accent: ${profile.color}`}></div>
-        <div class="profile-card-top">
-          <span class="profile-type" style={`--accent: ${profile.color}`}><Icon name={profile.loader === 'Vanilla' ? 'gamepad' : 'layers'} size={15} /> {profile.loader}</span>
+    {#each profiles as profile, index (profile.id)}
+      <article class:active={profile.id === activeProfileId} class="profile-card" style={`--accent: ${profile.color}; --i: ${index}`}>
+        <div class="card-banner">
+          <div class="banner-clip">
+            <div class="banner-image" style={`background-image: url(${profileBackground(profile)})`}></div>
+            <div class="banner-tint"></div>
+            <div class="banner-shine"></div>
+          </div>
+          <img class="card-icon" src={loaderIcon(profile.loader)} alt={profile.loader} />
           {#if profile.id === activeProfileId}<span class="active-pill"><span></span> AKTYWNY</span>{/if}
         </div>
-        <h2>{profile.name}</h2>
-        <div class="profile-version"><Icon name="server" size={14} /><strong>{profile.version}</strong><span>•</span><span>{profile.mods.filter((mod) => mod.enabled).length} aktywnych modów</span></div>
-        <div class="profile-card-footer"><span>Ostatnio: {profile.lastPlayed}</span><span class="profile-color-dot" style={`--accent: ${profile.color}`}></span></div>
-        <div class="profile-card-actions">
-          <button class="use-button" on:click={() => onSelectProfile(profile.id)}>{profile.id === activeProfileId ? 'Wybrany profil' : 'Wybierz profil'} <Icon name="chevron-right" size={14} /></button>
-          {#if profiles.length > 1}
-            <button class="icon-button danger" aria-label={`Usuń ${profile.name}`} on:click={() => onDeleteProfile(profile.id)}><Icon name="trash" size={15} /></button>
-          {/if}
+        <div class="card-body">
+          <h2>{profile.name}</h2>
+          <div class="card-tags">
+            <span class="tag loader">{profile.loader}</span>
+            <span class="tag">{profile.version}</span>
+            <span class="tag">{profile.mods.filter((mod) => mod.enabled).length} modów</span>
+          </div>
+          <div class="card-meta"><Icon name="refresh" size={12} /> Ostatnio: {profile.lastPlayed || 'nigdy'}</div>
+          <div class="card-actions">
+            {#if profile.id === activeProfileId}
+              <button class="btn-selected" disabled><Icon name="check" size={15} strokeWidth={2.4} /> Wybrany</button>
+            {:else}
+              <button class="btn-green" on:click={() => onSelectProfile(profile.id)}><Icon name="play" size={14} strokeWidth={2.4} /> Wybierz</button>
+            {/if}
+            {#if profiles.length > 1}
+              <button class="icon-btn danger" aria-label={`Usuń ${profile.name}`} on:click={() => onDeleteProfile(profile.id)}><Icon name="trash" size={16} /></button>
+            {/if}
+          </div>
         </div>
       </article>
     {/each}
 
-    <button class="create-card" on:click={openCreate}><span><Icon name="plus" size={22} /></span><strong>Dodaj własny profil</strong><small>Wersja, loader i mody w jednym miejscu</small></button>
+    <button class="create-card" style={`--i: ${profiles.length}`} on:click={openCreate}>
+      <span class="create-plus"><Icon name="plus" size={26} strokeWidth={2.4} /></span>
+      <strong>Dodaj własny profil</strong>
+      <small>Wersja, loader i mody w jednym miejscu</small>
+    </button>
   </div>
 
   {#if showCreate}
     <div class="modal-backdrop" role="presentation" on:click={(event) => event.currentTarget === event.target && (showCreate = false)}>
-      <form class="modal" on:submit|preventDefault={createProfile}>
-        <div class="modal-heading"><div><span class="section-kicker">NOWA KONFIGURACJA</span><h2>Utwórz profil</h2></div><button type="button" class="icon-button" on:click={() => (showCreate = false)} aria-label="Zamknij"><Icon name="x" size={17} /></button></div>
+      <form class="modal" style={`--accent: ${color}`} on:submit|preventDefault={createProfile}>
+        <div class="modal-banner"><div class="banner-pattern"></div><img class="card-icon" src={loaderIcon(loader)} alt={loader} /></div>
+        <div class="modal-heading"><div><span class="kicker">NOWA KONFIGURACJA</span><h2>{name.trim() || 'Utwórz profil'}</h2></div><button type="button" class="icon-btn" on:click={() => (showCreate = false)} aria-label="Zamknij"><Icon name="x" size={17} /></button></div>
         <label>Nazwa profilu<input bind:value={name} placeholder="np. Skyblock z przyjaciółmi" /></label>
         <div class="form-row"><label>Wersja<SelectMenu value={version} options={versions} ariaLabel="Wersja Minecraft" onChange={(next) => (version = next)} /></label><label>Loader<SelectMenu value={loader} options={loaders} ariaLabel="Loader Minecraft" onChange={(next) => (loader = next as ModLoader)} /></label></div>
         <div class="color-label">Kolor profilu</div><div class="color-picker">{#each colors as item}<button type="button" class:selected={color === item} style={`--accent: ${item}`} on:click={() => (color = item)} aria-label={`Wybierz kolor ${item}`}><span></span></button>{/each}</div>
-        <div class="modal-actions"><button type="button" class="secondary-button" on:click={() => (showCreate = false)}>Anuluj</button><button type="submit" class="primary-button" disabled={!name.trim()}><Icon name="plus" size={15} /> Utwórz profil</button></div>
+        <div class="modal-actions"><button type="button" class="btn-dark" on:click={() => (showCreate = false)}>Anuluj</button><button type="submit" class="btn-orange" disabled={!name.trim()}><Icon name="plus" size={15} strokeWidth={2.4} /> Utwórz profil</button></div>
       </form>
     </div>
   {/if}
 </div>
 
 <style>
-  .profiles-view { display: flex; flex-direction: column; gap: 21px; }
-  .page-enter { animation: page-enter 360ms ease both; }
-  @keyframes page-enter { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
-  .view-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
-  .section-kicker { color: #686d87; font-size: 8px; font-weight: 800; letter-spacing: 0.17em; }
-  h1 { margin: 7px 0 7px; color: #f3f2fb; font-size: 29px; letter-spacing: -0.055em; }
-  .view-heading p { margin: 0; color: #81859f; font-size: 11px; }
-  .primary-button, .secondary-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 39px; padding: 0 15px; border-radius: 10px; font-size: 11px; font-weight: 750; transition: 180ms ease; }
-  .primary-button { border: 1px solid rgba(183, 170, 255, 0.35); color: #fff; background: linear-gradient(105deg, #9b8cff, #7061d5); box-shadow: 0 8px 21px rgba(111, 95, 214, 0.2); }
-  .primary-button:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
-  .primary-button:disabled { cursor: not-allowed; opacity: 0.45; }
-  .secondary-button { border: 1px solid var(--line); color: #a9adc3; background: rgba(255, 255, 255, 0.04); }
-  .secondary-button:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
-  .profile-overview { display: flex; align-items: center; gap: 13px; padding: 16px 18px; border: 1px solid rgba(155, 140, 255, 0.15); border-radius: 15px; background: linear-gradient(95deg, rgba(155, 140, 255, 0.1), rgba(255, 255, 255, 0.018)); }
-  .overview-icon { display: grid; place-items: center; width: 41px; height: 41px; border-radius: 12px; color: var(--purple-bright); background: rgba(155, 140, 255, 0.13); }
-  .profile-overview strong, .profile-overview span { display: block; }
-  .profile-overview strong { margin-bottom: 4px; color: #dddaf5; font-size: 12px; }
-  .profile-overview > div:nth-child(2) span { color: #777b96; font-size: 10px; }
-  .overview-spacer { flex: 1; }
-  .overview-stat { padding-left: 24px; border-left: 1px solid var(--line); text-align: right; }
-  .overview-stat strong { color: #d8d7e6; font-size: 17px; }
-  .overview-stat span { margin-top: 3px; color: #777b96; font-size: 9px; }
-  .profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
-  .profile-card, .create-card { position: relative; min-height: 190px; overflow: hidden; padding: 17px; border: 1px solid var(--line); border-radius: 16px; background: rgba(18, 20, 34, 0.7); }
-  .profile-card.active { border-color: rgba(155, 140, 255, 0.37); box-shadow: inset 0 0 0 1px rgba(155, 140, 255, 0.05); }
-  .profile-card-accent { position: absolute; top: 0; left: 0; width: 100%; height: 2px; background: var(--accent); box-shadow: 0 0 16px var(--accent); }
-  .profile-card-top { display: flex; align-items: center; justify-content: space-between; }
-  .profile-type { display: inline-flex; align-items: center; gap: 6px; color: var(--accent); font-size: 10px; font-weight: 750; }
-  .active-pill { display: inline-flex; align-items: center; gap: 5px; color: #91e7cf; font-size: 7px; font-weight: 800; letter-spacing: 0.1em; }
-  .active-pill span { width: 5px; height: 5px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 7px var(--mint); }
-  .profile-card h2 { margin: 17px 0 10px; overflow: hidden; color: #e4e4ef; font-size: 15px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-  .profile-version { display: flex; align-items: center; gap: 7px; color: #8589a3; font-size: 10px; }
-  .profile-version strong { color: #c9c9db; font-size: 10px; }
-  .profile-card-footer { display: flex; align-items: center; justify-content: space-between; margin-top: 20px; color: #62677f; font-size: 9px; }
-  .profile-color-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
-  .profile-card-actions { display: flex; gap: 7px; margin-top: 13px; }
-  .use-button, .icon-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 8px; color: #a5a8be; background: rgba(255, 255, 255, 0.035); font-size: 9px; transition: 180ms ease; }
-  .use-button { flex: 1; gap: 5px; height: 29px; }
-  .use-button:hover { border-color: rgba(155, 140, 255, 0.35); color: #d7d2ff; background: rgba(155, 140, 255, 0.1); }
-  .icon-button { width: 30px; height: 29px; padding: 0; }
-  .icon-button:hover { color: #fff; background: rgba(255, 255, 255, 0.09); }
-  .icon-button.danger:hover { color: var(--danger); border-color: rgba(255, 113, 134, 0.25); background: rgba(255, 113, 134, 0.08); }
-  .create-card { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 190px; border-style: dashed; color: #8589a3; background: rgba(255, 255, 255, 0.012); text-align: center; transition: 180ms ease; }
-  .create-card:hover { border-color: rgba(155, 140, 255, 0.4); color: #ddd9ff; background: rgba(155, 140, 255, 0.05); }
-  .create-card > span { display: grid; place-items: center; width: 39px; height: 39px; margin-bottom: 11px; border-radius: 12px; color: #a59dff; background: rgba(155, 140, 255, 0.12); }
-  .create-card strong { font-size: 12px; }
-  .create-card small { margin-top: 6px; color: #646981; font-size: 9px; }
-  .modal-backdrop { position: fixed; z-index: 20; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(4, 5, 11, 0.72); backdrop-filter: blur(10px); }
-  .modal { width: min(430px, 100%); padding: 23px; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 18px; background: #17182a; box-shadow: 0 25px 90px rgba(0, 0, 0, 0.5); }
-  .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 22px; }
-  .modal-heading h2 { margin-top: 6px; color: #f3f1ff; font-size: 20px; }
-  .modal label, .color-label { display: block; margin-bottom: 14px; color: #9a9db5; font-size: 10px; }
-  .modal input { display: block; width: 100%; height: 39px; margin-top: 7px; padding: 0 11px; border: 1px solid var(--line); border-radius: 9px; outline: 0; color: #e9e8f3; background: rgba(255, 255, 255, 0.045); font-size: 11px; }
-  .modal input::placeholder { color: #5f637a; }
-  .modal input:focus { border-color: rgba(155, 140, 255, 0.55); }
-  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .color-picker { display: flex; gap: 9px; margin: -5px 0 22px; }
-  .color-picker button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: transparent; }
-  .color-picker button span { width: 17px; height: 17px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 9px color-mix(in srgb, var(--accent) 50%, transparent); }
-  .color-picker button.selected { border: 1px solid color-mix(in srgb, var(--accent) 70%, white); }
-  .modal-actions { display: flex; justify-content: flex-end; gap: 9px; padding-top: 4px; }
+  .profiles-view { display: flex; flex-direction: column; gap: 20px; }
 
-  @media (max-width: 950px) { .profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 650px) { .view-heading { align-items: flex-start; flex-direction: column; } .profile-overview { align-items: flex-start; flex-wrap: wrap; } .overview-spacer { display: none; } .overview-stat { flex: 1; padding-left: 0; border-left: 0; text-align: left; } .profile-grid { grid-template-columns: 1fr; } }
+  .view-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; animation: ui-rise 420ms var(--ease-out) both; }
+  .heading-title { display: flex; align-items: center; gap: 14px; }
+  .heading-icon { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 12px; color: #fff; background: linear-gradient(145deg, var(--accent-bright), var(--accent)); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 8px 20px rgba(240, 122, 28, 0.3); transform: rotate(-6deg); }
+  h1 { margin: 0 0 4px; color: #fff; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }
+  .view-heading p { margin: 0; color: #a0a5a9; font-size: 13px; }
+
+  .btn-orange, .btn-green, .btn-dark, .btn-selected { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 18px; border-radius: 9px; color: #fff; font-size: 13px; font-weight: 800; transition: transform 120ms ease, box-shadow 120ms ease, filter 160ms ease, border-color 160ms ease; }
+  .btn-orange { border: 2px solid var(--orange-light); background: linear-gradient(180deg, #ff9a3c, #f07a1c); box-shadow: 0 4px 0 var(--orange-dark); }
+  .btn-green { border: 2px solid var(--green-light); background: linear-gradient(180deg, #2fcf5a, #1c9b3f); box-shadow: 0 4px 0 var(--green-dark); }
+  .btn-orange:hover:not(:disabled), .btn-green:hover:not(:disabled) { filter: brightness(1.1); transform: translateY(-2px); }
+  .btn-orange:hover:not(:disabled) { box-shadow: 0 6px 0 var(--orange-dark), 0 0 20px rgba(240, 122, 28, 0.4); }
+  .btn-green:hover:not(:disabled) { box-shadow: 0 6px 0 var(--green-dark), 0 0 20px rgba(47, 207, 90, 0.4); }
+  .btn-orange:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--orange-dark); }
+  .btn-green:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 1px 0 var(--green-dark); }
+  .btn-orange:disabled { cursor: not-allowed; filter: grayscale(0.6); opacity: 0.55; }
+  .btn-dark { border: 2px solid var(--border); background: var(--surface-2); }
+  .btn-dark:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+  .btn-selected { border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent); color: color-mix(in srgb, var(--accent) 60%, #fff); background: color-mix(in srgb, var(--accent) 14%, transparent); cursor: default; }
+  .icon-btn { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 auto; padding: 0; border: 2px solid var(--border); border-radius: 9px; color: #b8bcbf; background: var(--surface-2); transition: 160ms ease; }
+  .icon-btn:hover { color: #fff; border-color: var(--border-strong); }
+  .icon-btn.danger:hover { color: #ff8a98; border-color: rgba(224, 49, 75, 0.5); background: rgba(224, 49, 75, 0.1); }
+
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .stat { display: flex; align-items: center; gap: 13px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); animation: ui-rise 460ms var(--ease-out) both; animation-delay: calc(80ms + var(--i) * 60ms); }
+  .stat-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; color: var(--accent-bright); background: rgba(240, 122, 28, 0.13); }
+  .stat-icon.green { color: #5ee27f; background: rgba(47, 207, 90, 0.12); }
+  .stat-icon.blue { color: #7fb2ff; background: rgba(76, 145, 239, 0.13); }
+  .stat strong { display: block; color: #fff; font-size: 22px; font-weight: 800; line-height: 1; }
+  .stat span:not(.stat-icon) { color: #9ba0a4; font-size: 12px; }
+
+  .profile-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 16px; }
+  .profile-card { position: relative; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); transition: transform 220ms var(--ease-out), border-color 200ms ease, box-shadow 220ms ease; animation: ui-rise 500ms var(--ease-out) both; animation-delay: calc(140ms + var(--i) * 70ms); }
+  .profile-card:hover { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35), 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); transform: translateY(-4px); }
+  .profile-card.active { border-color: color-mix(in srgb, var(--accent) 70%, var(--border)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 0 26px color-mix(in srgb, var(--accent) 18%, transparent); }
+
+  .banner-clip { position: absolute; inset: 0; overflow: hidden; }
+  .card-banner, .modal-banner { position: relative; height: 104px; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 55%, #000), var(--accent) 70%, color-mix(in srgb, var(--accent) 75%, #fff)); }
+  .banner-pattern { position: absolute; inset: 0; background: repeating-conic-gradient(rgba(255, 255, 255, 0.08) 0 25%, transparent 0 50%) 0 0 / 22px 22px; mask-image: linear-gradient(90deg, transparent, #000 60%); transition: background-position 1.2s ease; }
+  .banner-shine { position: absolute; top: 0; left: -60%; width: 40%; height: 100%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.3), transparent); transform: skewX(-18deg); opacity: 0; }
+  .profile-card:hover .banner-shine { opacity: 1; animation: ui-shine 1.4s ease-out; }
+  .card-icon { position: absolute; bottom: -22px; left: 14px; width: 66px; height: 66px; object-fit: contain; image-rendering: pixelated; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.5)); transform: rotate(-5deg); transition: transform 300ms var(--ease-spring); }
+  .banner-image { position: absolute; inset: 0; background-position: center; background-size: cover; image-rendering: pixelated; transition: transform 1.2s var(--ease-out); }
+  .profile-card:hover .banner-image { transform: scale(1.1); }
+  .banner-tint { position: absolute; inset: 0; background: linear-gradient(180deg, transparent 30%, rgba(0, 0, 0, 0.45)), linear-gradient(90deg, color-mix(in srgb, var(--accent) 35%, transparent), transparent 70%); }
+  .profile-card:hover .card-icon { transform: rotate(4deg) scale(1.1) translateY(-3px); }
+  .active-pill { position: absolute; top: 12px; right: 12px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 999px; color: #fff; background: rgba(0, 0, 0, 0.45); font-size: 10px; font-weight: 800; letter-spacing: 0.06em; backdrop-filter: blur(4px); }
+  .active-pill span { width: 7px; height: 7px; border-radius: 50%; background: #3ddc6a; box-shadow: 0 0 8px #3ddc6a; animation: ui-blink 1.8s ease-in-out infinite; }
+
+  .card-body { display: flex; flex: 1; flex-direction: column; padding: 32px 18px 18px; }
+  .card-body h2 { margin: 0 0 10px; overflow: hidden; color: #fff; font-size: 18px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+  .card-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tag { padding: 4px 9px; border-radius: 6px; color: #c7cacd; background: #202326; font-size: 11px; font-weight: 700; }
+  .tag.loader { color: color-mix(in srgb, var(--accent) 50%, #fff); background: color-mix(in srgb, var(--accent) 18%, transparent); }
+  .card-meta { display: flex; align-items: center; gap: 6px; margin: 12px 0 16px; color: #8d9296; font-size: 11px; }
+  .card-actions { display: flex; gap: 8px; margin-top: auto; }
+  .card-actions .btn-green, .card-actions .btn-selected { flex: 1; }
+
+  .create-card { display: flex; min-height: 280px; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border: 2px dashed var(--border-strong); border-radius: var(--radius); color: #a0a5a9; background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.012) 0 14px, transparent 14px 28px); transition: 200ms ease; animation: ui-rise 500ms var(--ease-out) both; animation-delay: calc(140ms + var(--i) * 70ms); }
+  .create-card:hover { border-color: var(--accent); color: #fff; background-color: rgba(240, 122, 28, 0.05); transform: translateY(-4px); }
+  .create-plus { display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 8px; border-radius: 14px; color: #fff; background: linear-gradient(145deg, var(--accent-bright), var(--accent)); box-shadow: 0 4px 0 var(--orange-dark); transition: transform 300ms var(--ease-spring); }
+  .create-card:hover .create-plus { transform: rotate(90deg) scale(1.06); }
+  .create-card strong { font-size: 15px; }
+  .create-card small { color: #8d9296; font-size: 12px; }
+
+  .modal-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: rgba(4, 5, 6, 0.72); backdrop-filter: blur(10px); animation: ui-fade 200ms ease both; }
+  .modal { width: min(460px, 100%); overflow: hidden; border: 1px solid var(--border-strong); border-radius: 18px; background: var(--surface); box-shadow: 0 30px 90px rgba(0, 0, 0, 0.6); animation: ui-pop 300ms var(--ease-spring) both; }
+  .modal-banner { height: 76px; transition: background 300ms ease; }
+  .modal-heading { display: flex; align-items: flex-start; justify-content: space-between; padding: 26px 22px 18px; }
+  .kicker { color: var(--accent-bright); font-size: 10px; font-weight: 800; letter-spacing: 0.14em; }
+  .modal-heading h2 { margin: 6px 0 0; overflow: hidden; color: #fff; font-size: 20px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+  .modal label, .color-label { display: block; margin: 0 22px 14px; color: #a4aaad; font-size: 11px; font-weight: 700; }
+  .form-row label { margin: 0; }
+  .modal input { display: block; width: 100%; height: 42px; margin-top: 7px; padding: 0 12px; border: 2px solid var(--border); border-radius: 9px; outline: 0; color: #fff; background: var(--surface-2); font-size: 13px; transition: border-color 160ms ease; }
+  .modal input::placeholder { color: #6b7175; }
+  .modal input:focus { border-color: var(--accent); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 22px 14px; }
+  .color-picker { display: flex; gap: 10px; margin: -4px 22px 22px; }
+  .color-picker button { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 2px solid transparent; border-radius: 9px; background: transparent; transition: transform 200ms var(--ease-spring); }
+  .color-picker button:hover { transform: scale(1.12); }
+  .color-picker button span { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
+  .color-picker button.selected { border-color: #fff; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 10px; padding: 16px 22px 20px; border-top: 1px solid var(--border); background: #111314; }
+
+  @media (max-width: 650px) {
+    .view-heading { align-items: flex-start; flex-direction: column; }
+    .stats { grid-template-columns: 1fr; }
+  }
 </style>

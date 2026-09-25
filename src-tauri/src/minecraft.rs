@@ -317,6 +317,23 @@ fn rules_allow(rules: &Option<Vec<Rule>>) -> bool {
     allowed
 }
 
+/// Cache plików gry trzymamy w tym samym katalogu co assety
+/// (`%APPDATA%\AstraLauncher\game`), więc kolejne uruchomienia nie pobierają
+/// niczego ponownie.
+pub fn default_manifest_path() -> PathBuf {
+    default_game_root().join("version_manifest_v2.json")
+}
+
+const MANIFEST_CACHE_TTL_SECS: u64 = 6 * 60 * 60;
+
+fn write_json_file(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let bytes = serde_json::to_vec(value).map_err(|error| error.to_string())?;
+    std::fs::write(path, bytes).map_err(|error| error.to_string())
+}
+
 pub struct VersionManager {
     client: reqwest::Client,
 }
@@ -337,6 +354,41 @@ impl VersionManager {
             .map_err(|error| format!("Nieprawidłowa lista wersji Minecrafta: {error}"))
     }
 
+    /// Manifest wersji z cache na dysku (TTL 6h). Gdy sieć padnie, używamy
+    /// nieświeżego cache zamiast przerywać uruchamianie.
+    pub async fn fetch_manifest_cached(&self) -> Result<(VersionManifest, bool), String> {
+        let cache = default_manifest_path();
+        let fresh = std::fs::metadata(&cache)
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|time| time.elapsed().ok())
+            .map(|age| age.as_secs() < MANIFEST_CACHE_TTL_SECS)
+            .unwrap_or(false);
+
+        if fresh {
+            if let Ok(bytes) = std::fs::read(&cache) {
+                if let Ok(manifest) = serde_json::from_slice::<VersionManifest>(&bytes) {
+                    return Ok((manifest, true));
+                }
+            }
+        }
+
+        match self.fetch_manifest().await {
+            Ok(manifest) => {
+                let _ = write_json_file(&cache, &manifest);
+                Ok((manifest, false))
+            }
+            Err(error) => {
+                if let Ok(bytes) = std::fs::read(&cache) {
+                    if let Ok(manifest) = serde_json::from_slice::<VersionManifest>(&bytes) {
+                        return Ok((manifest, true));
+                    }
+                }
+                Err(error)
+            }
+        }
+    }
+
     pub async fn fetch_version_detail(&self, entry: &VersionEntry) -> Result<VersionDetail, String> {
         self.client
             .get(&entry.url)
@@ -346,6 +398,21 @@ impl VersionManager {
             .json()
             .await
             .map_err(|error| format!("Nieprawidłowe dane wersji {}: {error}", entry.id))
+    }
+
+    /// Plik wersji jest niezmienny, więc trzymamy go w `versions/<id>/<id>.json`
+    /// i nie pytamy Mojang o niego przy każdym starcie.
+    pub async fn fetch_version_detail_cached(&self, entry: &VersionEntry) -> Result<VersionDetail, String> {
+        let cached = default_game_root()
+            .join("versions")
+            .join(&entry.id)
+            .join(format!("{}.json", entry.id));
+        if let Ok(bytes) = std::fs::read(&cached) {
+            if let Ok(detail) = serde_json::from_slice::<VersionDetail>(&bytes) {
+                return Ok(detail);
+            }
+        }
+        self.fetch_version_detail(entry).await
     }
 }
 
@@ -383,14 +450,39 @@ impl Downloader {
             .map_err(|error| format!("Odczyt pobranego pliku nie powiódł się: {error}"))
     }
 
-    async fn download_verified(&self, url: &str, dest: &Path, expected_sha1: &str) -> Result<(), String> {
-        if !expected_sha1.is_empty() && dest.exists() {
-            if let Ok(bytes) = std::fs::read(dest) {
-                if sha1_hex(&bytes) == expected_sha1 { return Ok(()); }
-            }
+    /// Szybka walidacja cache: jeśli plik istnieje i ma dokładnie oczekiwany
+    /// rozmiar, uznajemy go za trafny — bez czytania i hashowania całych
+    /// kilobajtów przy każdym uruchomieniu. Hasz liczymy tylko wtedy, gdy nie
+    /// znamy rozmiaru (np. biblioteki Fabric bez `size`).
+    fn file_matches(dest: &Path, expected_sha1: &str, expected_size: Option<u64>) -> bool {
+        let Ok(meta) = std::fs::metadata(dest) else { return false };
+        if !meta.is_file() { return false; }
+        if let Some(expected) = expected_size {
+            return meta.len() == expected;
+        }
+        if expected_sha1.is_empty() { return true; }
+        std::fs::read(dest)
+            .map(|bytes| sha1_hex(&bytes) == expected_sha1)
+            .unwrap_or(false)
+    }
+
+    async fn download_verified(
+        &self,
+        url: &str,
+        dest: &Path,
+        expected_sha1: &str,
+        expected_size: Option<u64>,
+    ) -> Result<(), String> {
+        if Self::file_matches(dest, expected_sha1, expected_size) {
+            return Ok(());
         }
 
         let bytes = self.download(url).await?;
+        if let Some(expected) = expected_size {
+            if bytes.len() as u64 != expected {
+                return Err(format!("Rozmiar pobranego pliku {} się nie zgadza.", dest.display()));
+            }
+        }
         if !expected_sha1.is_empty() {
             let actual = sha1_hex(&bytes);
             if actual != expected_sha1 {
@@ -404,12 +496,24 @@ impl Downloader {
 
     async fn install_version(&self, detail: &VersionDetail, reporter: &LaunchReporter) -> Result<(), String> {
         reporter.progress("minecraft", "Instalowanie Minecrafta", 10, format!("Sprawdzam klienta {}…", detail.id));
+        let client_path = self.client_jar_path(&detail.id);
+        let client_cached = Self::file_matches(&client_path, &detail.downloads.client.sha1, Some(detail.downloads.client.size));
         self.download_verified(
             &detail.downloads.client.url,
-            &self.client_jar_path(&detail.id),
+            &client_path,
             &detail.downloads.client.sha1,
+            Some(detail.downloads.client.size),
         ).await?;
-        reporter.progress("minecraft", "Pobieranie klienta Minecraft", 17, format!("Klient {} jest gotowy.", detail.id));
+        reporter.progress(
+            "minecraft",
+            if client_cached { "Klient Minecraft z cache" } else { "Pobieranie klienta Minecraft" },
+            17,
+            if client_cached {
+                format!("Klient {} już jest na dysku.", detail.id)
+            } else {
+                format!("Klient {} jest gotowy.", detail.id)
+            },
+        );
 
         let version_json = self.versions_dir().join(&detail.id).join(format!("{}.json", detail.id));
         if let Some(parent) = version_json.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
@@ -427,13 +531,15 @@ impl Downloader {
             if !rules_allow(&library.rules) { continue; }
             let Some(downloads) = &library.downloads else { continue };
             if let Some(artifact) = &downloads.artifact {
-                self.download_verified(&artifact.url, &self.libraries_dir().join(&artifact.path), &artifact.sha1).await?;
+                self.download_verified(&artifact.url, &self.libraries_dir().join(&artifact.path), &artifact.sha1, Some(artifact.size)).await?;
             }
             if let Some(classifiers) = &downloads.classifiers {
                 if let Some(native_key) = library.natives.as_ref().and_then(|natives| natives.get(current_os_name())) {
                     if let Some(artifact) = classifiers.get(native_key) {
-                        self.download_verified(&artifact.url, &self.libraries_dir().join(&artifact.path), &artifact.sha1).await?;
-                        self.extract_natives(&self.libraries_dir().join(&artifact.path), &self.native_dir(&detail.id))?;
+                        let native_jar = self.libraries_dir().join(&artifact.path);
+                        self.download_verified(&artifact.url, &native_jar, &artifact.sha1, Some(artifact.size)).await?;
+                        let key = if artifact.sha1.is_empty() { format!("{}:{}", artifact.size, artifact.path) } else { artifact.sha1.clone() };
+                        self.extract_natives_cached(&native_jar, &self.native_dir(&detail.id), &key)?;
                     }
                 }
             }
@@ -442,37 +548,77 @@ impl Downloader {
         let index_dir = self.assets_dir().join("indexes");
         std::fs::create_dir_all(&index_dir).map_err(|e| e.to_string())?;
         let index_path = index_dir.join(format!("{}.json", detail.asset_index.id));
-        self.download_verified(&detail.asset_index.url, &index_path, &detail.asset_index.sha1).await?;
+        self.download_verified(&detail.asset_index.url, &index_path, &detail.asset_index.sha1, Some(detail.asset_index.size)).await?;
         let index: serde_json::Value = serde_json::from_slice(&std::fs::read(&index_path).map_err(|e| e.to_string())?)
             .map_err(|e| format!("Nieprawidłowy indeks assetów: {e}"))?;
         let objects = index.get("objects").and_then(|value| value.as_object()).ok_or_else(|| "Brak obiektów assetów Minecrafta.".to_string())?;
 
+        // Najpierw liczymy (po metadanych, bez czytania plików) ile assetów
+        // faktycznie brakuje. Ciepły cache = jedno przejście po stat() i zero
+        // fałszywego progresu 60→90%.
         let total_objects = objects.len().max(1);
-        let progress_step = (total_objects / 100).max(1);
-        reporter.progress("assets", "Przygotowywanie assetów Minecrafta", 60, format!("Sprawdzam {} plików…", total_objects));
-        for (index, object) in objects.values().enumerate() {
+        let mut missing: Vec<(String, PathBuf, u64)> = Vec::new();
+        for object in objects.values() {
             let Some(hash) = object.get("hash").and_then(|value| value.as_str()) else { continue };
+            let size = object.get("size").and_then(|value| value.as_u64());
             let prefix = &hash[..2];
             let dest = self.assets_dir().join("objects").join(prefix).join(hash);
-            let existing_is_valid = dest.exists()
-                && std::fs::read(&dest)
-                    .map(|bytes| sha1_hex(&bytes) == hash)
-                    .unwrap_or(false);
-            if !existing_is_valid {
-                let url = format!("https://resources.download.minecraft.net/{prefix}/{hash}");
-                self.download_verified(&url, &dest, hash).await?;
+            if !Self::file_matches(&dest, hash, size) {
+                missing.push((hash.to_string(), dest, size.unwrap_or(0)));
             }
-            if index == 0 || index + 1 == total_objects || (index + 1) % progress_step == 0 {
-                reporter.progress(
-                    "assets",
-                    "Pobieranie assetów Minecrafta",
-                    60 + (((index + 1) * 30) / total_objects) as u8,
-                    format!("Asset {}/{}", index + 1, total_objects),
-                );
+        }
+
+        let cached_count = total_objects.saturating_sub(missing.len());
+        if missing.is_empty() {
+            reporter.progress(
+                "assets",
+                "Assety Minecrafta z cache",
+                90,
+                format!("Wszystkie {total_objects} plików assetów jest już na dysku."),
+            );
+        } else {
+            reporter.progress(
+                "assets",
+                "Pobieranie assetów Minecrafta",
+                60,
+                format!("{cached_count} z cache, {} do pobrania…", missing.len()),
+            );
+            let total_missing = missing.len();
+            let progress_step = (total_missing / 100).max(1);
+            for (index, (hash, dest, _size)) in missing.into_iter().enumerate() {
+                let prefix = &hash[..2];
+                let url = format!("https://resources.download.minecraft.net/{prefix}/{hash}");
+                self.download_verified(&url, &dest, &hash, None).await?;
+                if index == 0 || index + 1 == total_missing || (index + 1) % progress_step == 0 {
+                    reporter.progress(
+                        "assets",
+                        "Pobieranie assetów Minecrafta",
+                        60 + (((index + 1) * 30) / total_missing) as u8,
+                        format!("Asset {}/{}", index + 1, total_missing),
+                    );
+                }
             }
         }
 
         reporter.progress("minecraft", "Minecraft jest zainstalowany", 90, "Pliki klienta i assety są gotowe.");
+        Ok(())
+    }
+
+    fn extract_natives_cached(&self, jar: &Path, destination: &Path, key: &str) -> Result<(), String> {
+        let marker = destination.join(".astra-natives");
+        if marker.is_file() {
+            let up_to_date = std::fs::read_to_string(&marker)
+                .map(|value| value.trim() == key)
+                .unwrap_or(false);
+            let has_files = std::fs::read_dir(destination)
+                .map(|mut entries| entries.next().is_some())
+                .unwrap_or(false);
+            if up_to_date && has_files {
+                return Ok(());
+            }
+        }
+        self.extract_natives(jar, destination)?;
+        let _ = std::fs::write(&marker, key);
         Ok(())
     }
 
@@ -493,12 +639,9 @@ impl Downloader {
 
     pub async fn download_maven_artifact(&self, url: &str, relative_path: &str, expected_sha1: Option<&str>) -> Result<(), String> {
         let destination = self.libraries_dir().join(relative_path);
-        if let Some(sha1) = expected_sha1 {
-            self.download_verified(url, &destination, sha1).await
-        } else if destination.exists() {
-            Ok(())
-        } else {
-            self.download_verified(url, &destination, "").await
+        match expected_sha1 {
+            Some(sha1) => self.download_verified(url, &destination, sha1, None).await,
+            None => self.download_verified(url, &destination, "", None).await,
         }
     }
 }
@@ -612,6 +755,47 @@ fn classpath(detail: &VersionDetail, game_root: &Path) -> String {
     libraries.join(separator)
 }
 
+/// True when the version JSON declares `--quickPlayMultiplayer` (Minecraft 1.20+).
+fn supports_quick_play(detail: &VersionDetail) -> bool {
+    const FLAG: &str = "--quickPlayMultiplayer";
+    detail.arguments.as_ref().is_some_and(|arguments| {
+        arguments.game.iter().any(|argument| match argument {
+            ArgumentValue::Plain(value) => value == FLAG,
+            ArgumentValue::Conditional { value: ArgumentValueInner::Single(value), .. } => value == FLAG,
+            ArgumentValue::Conditional { value: ArgumentValueInner::Multiple(items), .. } => items.iter().any(|value| value == FLAG),
+        })
+    })
+}
+
+/// Validates a server address (`host` or `host:port`) and splits it.
+pub fn parse_server_address(address: &str) -> Result<(String, u16), String> {
+    let address = address.trim();
+    let (host, port) = match address.rsplit_once(':') {
+        Some((host, port)) if !host.contains(':') || host.ends_with(']') => {
+            let port = port.parse::<u16>().ok().filter(|port| *port > 0).ok_or_else(|| format!("Niepoprawny port serwera: {port}"))?;
+            (host, port)
+        }
+        _ => (address, 25565),
+    };
+    let valid = !host.is_empty()
+        && host.len() <= 253
+        && host.chars().all(|char| char.is_ascii_alphanumeric() || matches!(char, '.' | '-' | '_' | '[' | ']' | ':'));
+    if !valid {
+        return Err(format!("Niepoprawny adres serwera: {address}"));
+    }
+    Ok((host.to_string(), port))
+}
+
+/// Game arguments that make Minecraft connect to `server` right after start.
+fn join_server_args(server: &str, quick_play: bool) -> Result<Vec<String>, String> {
+    let (host, port) = parse_server_address(server)?;
+    Ok(if quick_play {
+        vec!["--quickPlayMultiplayer".into(), format!("{host}:{port}")]
+    } else {
+        vec!["--server".into(), host, "--port".into(), port.to_string()]
+    })
+}
+
 fn build_launch_args(detail: &VersionDetail, session: &MinecraftSession, game_root: &Path, profile_dir: &Path, memory: u32) -> Vec<String> {
     let cp = classpath(detail, game_root);
     let mut vars = HashMap::new();
@@ -673,6 +857,7 @@ pub async fn install_and_launch(
     profile: &crate::Profile,
     session: &MinecraftSession,
     preferences: &crate::Preferences,
+    server: Option<&str>,
     app: &AppHandle,
 ) -> Result<u32, String> {
     let reporter = LaunchReporter::new(app.clone());
@@ -682,10 +867,18 @@ pub async fn install_and_launch(
     let game_root = default_game_root();
     let manager = VersionManager::new();
     reporter.progress("manifest", "Sprawdzanie wersji Minecrafta", 6, format!("Szukam wersji {}…", profile.version));
-    let manifest = manager.fetch_manifest().await?;
-    let entry = manifest.versions.iter().find(|entry| entry.id == profile.version).ok_or_else(|| format!("Wersja {} nie istnieje w manifeście Mojang.", profile.version))?;
-    reporter.progress("manifest", "Pobieranie informacji o wersji", 8, format!("Odczytuję manifest {}…", profile.version));
-    let vanilla = manager.fetch_version_detail(entry).await?;
+    let (manifest, manifest_from_cache) = manager.fetch_manifest_cached().await?;
+    if manifest_from_cache {
+        reporter.log("info", "Manifest wersji użyty z lokalnego cache.");
+    }
+    let entry = manifest.versions.iter().find(|entry| entry.id == profile.version).ok_or_else(|| format!("Wersja {} nie istnieje w manifeście Mojang.", profile.version))?.clone();
+    reporter.progress("manifest", "Odczyt informacji o wersji", 8, format!("Sprawdzam plik {} w cache…", profile.version));
+    let vanilla = match manager.fetch_version_detail_cached(&entry).await {
+        Ok(detail) => detail,
+        Err(error) => return Err(error),
+    };
+    let quick_play = supports_quick_play(&vanilla);
+    let join_args = server.map(|server| join_server_args(server, quick_play)).transpose()?;
     let downloader = Downloader::new(game_root.clone());
     downloader.install_version(&vanilla, &reporter).await?;
     let detail = match profile.loader.as_str() {
@@ -698,6 +891,13 @@ pub async fn install_and_launch(
     let builtin_profiles = crate::builtin_mod::ensure_installed_for_all()?;
     if !builtin_profiles.is_empty() {
         reporter.log("info", format!("Wbudowany mod Astra Client zainstalowany w profilach: {}", builtin_profiles.join(", ")));
+    }
+    // Zsynchronizuj flagi włącz/wyłącz z plikami: wyłączone mody dostają
+    // rozszerzenie .disabled, więc Fabric ich nie ładuje.
+    if let Err(error) = crate::builtin_mod::sync_profile_mods_enabled(&profile.id) {
+        reporter.log("error", format!("Nie udało się zsynchronizować modów profilu: {error}"));
+    } else {
+        reporter.log("info", "Stan modów profilu zsynchronizowany z folderem mods.");
     }
 
     let profile_dir = game_root.join("profiles").join(&profile.id);
@@ -715,7 +915,11 @@ pub async fn install_and_launch(
             .map_err(|error| format!("Nie udało się utworzyć konsoli uruchomienia: {error}"))?,
     ));
     write_log_line(&log_file, "info", &format!("Astra Launcher uruchamia Minecraft {} ({})…", profile.version, profile.loader));
-    let args = build_launch_args(&detail, session, &game_root, &profile_dir, preferences.memory);
+    let mut args = build_launch_args(&detail, session, &game_root, &profile_dir, preferences.memory);
+    if let (Some(server), Some(join_args)) = (server, join_args) {
+        reporter.log("info", format!("Po starcie gra połączy się z serwerem {server}."));
+        args.extend(join_args);
+    }
     let mut command = Command::new(java);
     command.args(args).current_dir(&profile_dir).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(target_os = "windows")]

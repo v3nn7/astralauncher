@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "mod:build": "powershell -NoProfile -ExecutionPolicy Bypass -File src-tauri/builtin-mod/build.ps1",
+    "mod:publish": "powershell -NoProfile -ExecutionPolicy Bypass -File src-tauri/builtin-mod/publish.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.8.1",

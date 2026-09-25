@@ -5,8 +5,10 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "AstraMinecraftMixin",
+    "AstraKeybindMixin",
     "AstraTitleScreenMixin",
-    "AstraButtonMixin"
+    "AstraKeyboardMixin",
+    "AstraHudMixin"
   ],
   "injectors": {
     "defaultRequire": 0

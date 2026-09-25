@@ -36,7 +36,7 @@ export const pinnedServers: ServerInfo[] = [
     name: 'Mysticube',
     address: 'mysticube.pl',
     description: 'Polecany serwer społeczności Astra.',
-    color: '#54e0bb',
+    color: '#e87920',
     featured: true
   }
 ];
@@ -120,6 +120,17 @@ export interface DeviceCodeInfo {
   full_verification_uri?: string | null;
 }
 
+export interface BuiltinUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  source: string;
+  tag: string | null;
+  downloadUrl: string | null;
+  notes: string | null;
+  size: number | null;
+}
+
 export const initialState: LauncherState = {
   username: 'Gracz',
   uuid: '',
@@ -134,7 +145,7 @@ export const initialState: LauncherState = {
       version: '1.21.11',
       loader: 'Fabric',
       lastPlayed: 'Dzisiaj, 18:42',
-      color: '#9b8cff',
+      color: '#a8a4b1',
       mods: [
         { id: 'sodium', name: 'Sodium', version: '0.6.5', source: 'Modrinth', enabled: true },
         { id: 'lithium', name: 'Lithium', version: '0.14.7', source: 'Modrinth', enabled: true },
@@ -148,7 +159,7 @@ export const initialState: LauncherState = {
       version: '1.21.1',
       loader: 'Vanilla',
       lastPlayed: 'Wczoraj, 21:10',
-      color: '#42d6aa',
+      color: '#95a898',
       mods: []
     },
     {
@@ -157,7 +168,7 @@ export const initialState: LauncherState = {
       version: '1.20.6',
       loader: 'Forge',
       lastPlayed: '12 wrz 2026',
-      color: '#ffad68',
+      color: '#ad997d',
       mods: [
         { id: 'create', name: 'Create', version: '0.5.1', source: 'CurseForge', enabled: true },
         { id: 'jei', name: 'Just Enough Items', version: '15.20.0', source: 'CurseForge', enabled: true }

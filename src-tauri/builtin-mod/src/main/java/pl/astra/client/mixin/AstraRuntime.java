@@ -7,65 +7,82 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Small compatibility layer for the title-screen polish.
+ * Astra Client 0.5.1 — warstwa kompatybilności dla ekranu tytułowego.
  *
- * The launcher ships one client jar for the supported Fabric versions. This
- * class deliberately uses intermediary method names first and reflection as a
- * fallback so cosmetic changes do not stop Minecraft from starting when a
- * widget changes slightly between releases.
+ * Jeden jar działa na 1.20.x / 1.21.x / 26.x, więc celowo używamy nazw
+ * intermediary + refleksji z fallbackiem. Żadna zmiana kosmetyczna nie może
+ * wywalić startu gry — każda metoda jest defensywna i cicha.
+ *
+ * Co robi mod:
+ * - podmienia panoramę i logo (assetami),
+ * - usuwa żółty splash i przycisk Realms,
+ * - porządkuje 4 główne przyciski w równej kolumnie,
+ * - dokleja subtelny akcent Astra (linia + animowany suwak wyjścia),
+ * - podmienia tytuł okna na "Astra Launcher &lt;wersja&gt;",
+ * - dodaje HUD i menu konfiguracji pod Prawym Shiftem.
  */
 public final class AstraRuntime {
+    public static final String ASTRA_VERSION = "0.4.8";
+
     private static final String[] TEXT_METHODS = {"method_25369", "getMessage", "getText"};
     private static final String[] X_METHODS = {"method_46426", "getX"};
     private static final String[] Y_METHODS = {"method_46427", "getY"};
     private static final String[] WIDTH_METHODS = {"method_25368", "getWidth"};
     private static final String[] HEIGHT_METHODS = {"method_25364", "getHeight"};
-    private static final String[] ALPHA_METHODS = {"method_25350", "setAlpha"};
     private static final String[] SET_X_METHODS = {"method_46421", "setX"};
     private static final String[] SET_Y_METHODS = {"method_46419", "setY"};
     private static final String[] SET_WIDTH_METHODS = {"method_25358", "setWidth"};
     private static final String[] SET_HEIGHT_METHODS = {"method_53533", "setHeight"};
-    private static final Set<Object> TITLE_BUTTONS = Collections.newSetFromMap(new java.util.WeakHashMap<>());
+
+    private static final String[] SPLASH_FIELDS = {"field_2586", "splashText", "splash"};
+    private static final String[] SCREEN_W_FIELDS = {"field_22789", "width"};
+    private static final String[] SCREEN_H_FIELDS = {"field_22790", "height"};
+
+    // Przygaszona paleta dopasowana do standardowego, ciemnego interfejsu gry.
+    private static final int ACCENT_IDLE = 0xff899188;
+    private static final int ACCENT_HOVER = 0xffbbc0b8;
+    private static final int EXIT_IDLE = 0xff8d7d7c;
+    private static final int EXIT_HOVER = 0xffb49a98;
+    private static final int TRACK_BG = 0x506d756d;
+    private static final int TRACK_BG_EXIT = 0x506f5f5e;
+
+    private static final Set<Object> TITLE_BUTTONS =
+        Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<Class<?>, Method> CHILDREN_CACHE = new ConcurrentHashMap<>();
+
+    private static volatile long lastArrangeNanos = 0L;
+    private static volatile int tickCounter = 0;
 
     private AstraRuntime() {
     }
 
-    /**
-     * Removes Realms after the vanilla screen has created its children.
-     * Keeping this idempotent is intentional: some versions rebuild the
-     * selectable list when the online status changes.
-     */
+    /** Po zbudowaniu widgetów: usuń Realms i wyrównaj kolumnę. */
     public static void decorate(Object screen) {
-        arrangeTitleScreen(screen);
+        arrangeTitleScreen(screen, true);
     }
 
-    /**
-     * Runs every title-screen tick. Apart from the subtle alpha pulse this is
-     * our compatibility retry for versions that add the online widgets late.
-     */
+    /** Co tick: ponawia układ, gdy wersja gry dodaje widgety z opóźnieniem. */
     public static void animate(Object screen) {
         if (screen == null) {
             return;
         }
+        tickCounter++;
 
-        arrangeTitleScreen(screen);
-        double wave = (Math.sin(System.nanoTime() / 420_000_000.0) + 1.0) * 0.05;
-        for (List<Object> list : listFields(screen)) {
-            for (Object widget : new ArrayList<>(list)) {
-                String text = textOf(widget);
-                if (text.isBlank() || isRealm(text)) {
-                    continue;
-                }
-                setAlpha(widget, isExit(text) ? 0.92f + (float) wave : 0.96f + (float) wave * 0.5f);
-            }
+        // Ciężkie porządkowanie co ~10 ticków, nie co klatkę.
+        long now = System.nanoTime();
+        if (now - lastArrangeNanos > 160_000_000L || tickCounter % 10 == 0) {
+            arrangeTitleScreen(screen, false);
+            lastArrangeNanos = now;
         }
+
     }
 
-    /** Used by the button mixin to avoid rendering a Realms widget if a
-     * version keeps it in a secondary widget collection. */
     public static boolean isRealmWidget(Object widget) {
         return isRealm(textOf(widget));
     }
@@ -74,10 +91,6 @@ public final class AstraRuntime {
         if (widget == null) {
             return;
         }
-
-        // class_339 has both active and visible flags in current versions.
-        // Setting every non-static boolean on this one widget is safe and
-        // keeps older intermediary layouts compatible.
         for (Field field : allFields(widget.getClass())) {
             if (field.getType() != boolean.class || Modifier.isStatic(field.getModifiers())) {
                 continue;
@@ -86,18 +99,18 @@ public final class AstraRuntime {
                 field.setAccessible(true);
                 field.setBoolean(widget, false);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Hiding is cosmetic; vanilla can continue if a field is final.
             }
         }
-
-        // A zero height prevents focus/navigation gaps when a version keeps a
-        // stale reference in a secondary list.
         setIntField(widget, "field_22759", 0);
     }
 
+    /** Nakładka rysowana na końcu renderu każdego przycisku tytułowego. */
     public static void drawButtonOverlay(Object widget, Object graphics, int mouseX, int mouseY) {
+        if (graphics == null || !TITLE_BUTTONS.contains(widget)) {
+            return;
+        }
         String text = textOf(widget);
-        if (!TITLE_BUTTONS.contains(widget) || text.isBlank() || isRealm(text) || graphics == null) {
+        if (text.isBlank() || isRealm(text)) {
             return;
         }
 
@@ -115,32 +128,29 @@ public final class AstraRuntime {
             return;
         }
 
-        int lineY = y + Math.max(2, height - 4);
         boolean exit = isExit(text);
         boolean hovered = mouseX >= x && mouseX <= x + width && mouseY >= y && mouseY <= y + height;
-        int accent = exit ? (hovered ? 0xffd6caff : 0xffaa9dff) : (hovered ? 0xff83ecff : 0xff7267ad);
+        int lineY = y + Math.max(2, height - 4);
 
-        fill(graphics, x + 5, lineY, x + Math.max(6, width - 5), lineY + 2,
-            exit ? 0x809b8cff : 0x506d638f);
-        if (exit) {
-            double time = System.nanoTime() / 240_000_000.0;
-            double progress = (Math.sin(time) + 1.0) * 0.5;
-            int knobX = x + 6 + (int) (progress * Math.max(1, width - 16));
-            fill(graphics, knobX, lineY - 2, knobX + 5, lineY + 4, accent);
-        } else if (hovered) {
-            // A short moving glint makes the otherwise static vanilla button
-            // feel like part of the Astra client without covering its label.
-            double time = System.nanoTime() / 480_000_000.0;
-            int glintX = x + 8 + (int) (((Math.sin(time) + 1.0) * 0.5) * Math.max(1, width - 24));
-            fill(graphics, glintX, lineY - 1, glintX + 10, lineY + 1, 0x806dceff);
+        // Jedna cienka, stonowana linia zamiast poświaty i przesuwanych efektów.
+        fill(graphics, x + 6, lineY, x + Math.max(7, width - 6), lineY + 1,
+            exit ? TRACK_BG_EXIT : TRACK_BG);
+        if (hovered) {
+            int accent = exit ? EXIT_HOVER : ACCENT_HOVER;
+            fill(graphics, x + 6, lineY, x + Math.max(7, width - 6), lineY + 1, accent);
+        } else if (exit) {
+            fill(graphics, x + 6, lineY, x + Math.max(7, width - 6), lineY + 1, EXIT_IDLE & 0x66ffffff);
+        } else {
+            fill(graphics, x + 6, lineY, x + Math.max(7, width - 6), lineY + 1, ACCENT_IDLE & 0x66ffffff);
         }
     }
 
-    private static void arrangeTitleScreen(Object screen) {
+    // ------------------------------------------------------------------ układ
+
+    private static void arrangeTitleScreen(Object screen, boolean force) {
         if (screen == null) {
             return;
         }
-
         List<Object> children = screenWidgets(screen);
         if (children.isEmpty()) {
             removeRealmWidgetsFromFields(screen);
@@ -151,95 +161,176 @@ public final class AstraRuntime {
         Object multiplayer = null;
         Object options = null;
         Object quit = null;
+
         for (Object widget : new ArrayList<>(children)) {
             String text = textOf(widget);
-            String normalized = text.toLowerCase();
+            if (text.isBlank()) {
+                continue;
+            }
             if (isRealm(text)) {
                 removeWidget(screen, children, widget);
-            } else if (normalized.contains("singleplayer") || normalized.contains("single player")
-                || normalized.contains("jeden gracz")) {
+                continue;
+            }
+            String normalized = text.toLowerCase();
+            if (singleplayer == null && (normalized.contains("singleplayer")
+                || normalized.contains("single player") || normalized.contains("jeden gracz")
+                || normalized.contains("gra jednoosobowa"))) {
                 singleplayer = widget;
-            } else if (normalized.contains("multiplayer") || normalized.contains("wieloosob")) {
+            } else if (multiplayer == null && (normalized.contains("multiplayer")
+                || normalized.contains("wieloosob") || normalized.contains("gra wieloosobowa"))) {
                 multiplayer = widget;
-            } else if (isOptions(text)) {
+            } else if (options == null && isOptions(text)) {
                 options = widget;
-            } else if (isExit(text)) {
+            } else if (quit == null && isExit(text)) {
                 quit = widget;
             }
         }
 
-        Integer screenWidth = firstIntField(screen, "field_22789", "width");
-        Integer screenHeight = firstIntField(screen, "field_22790", "height");
+        // Nie wywracaj ekranu, gdy wersji jeszcze nie znamy (np. ładowanie online).
+        // Wyrównaj to, co jest, ale pełny layout rób dopiero dla kompletu.
+        Integer screenWidth = firstIntField(screen, SCREEN_W_FIELDS);
+        Integer screenHeight = firstIntField(screen, SCREEN_H_FIELDS);
         int width = screenWidth == null || screenWidth <= 0 ? 960 : screenWidth;
         int height = screenHeight == null || screenHeight <= 0 ? 540 : screenHeight;
 
-        if (screenWidth == null || screenHeight == null || singleplayer == null
-            || multiplayer == null || options == null || quit == null) {
+        Object[] actions = {singleplayer, multiplayer, options, quit};
+        int found = 0;
+        for (Object o : actions) {
+            if (o != null) {
+                found++;
+            }
+        }
+        if (found == 0) {
+            return;
+        }
+        // Bez wymiarów ekranu nie przesuwamy — tylko czyścimy Realms.
+        if (screenWidth == null || screenHeight == null) {
             return;
         }
 
-        // All values are scaled GUI units, from Screen, never framebuffer pixels.
-        int buttonWidth = Math.min(200, Math.max(80, width - 32));
+        int buttonWidth = Math.min(220, Math.max(120, Math.min(width - 48, 200)));
         int buttonHeight = 20;
         int x = (width - buttonWidth) / 2;
-        int firstY = Math.max(76, Math.min(height / 4 + 48, height - 116));
-        Object[] actions = {singleplayer, multiplayer, options, quit};
-        for (int i = 0; i < actions.length; i++) {
-            Object widget = actions[i];
-            TITLE_BUTTONS.add(widget);
-            int y = i == 3 ? Math.max(firstY + 76, height - 42) : firstY + i * 24;
-            setPosition(widget, x, y);
-            setWidth(widget, buttonWidth);
-            setInt(widget, SET_HEIGHT_METHODS, buttonHeight);
+        // Kolumna wyśrodkowana pionowo z miejscem na logo + stopkę Astry.
+        int columnH = found * 24 + 28;
+        int firstY = Math.max(80, (height - columnH) / 2 + 42);
+
+        if (AstraConfig.get("visual.centerButtons", true)) {
+            int row = 0;
+            for (int i = 0; i < actions.length; i++) {
+                Object widget = actions[i];
+                if (widget == null) {
+                    continue;
+                }
+                TITLE_BUTTONS.add(widget);
+                boolean isQuit = i == 3;
+                int y = isQuit ? Math.max(firstY + row * 24, height - 44) : firstY + row * 24;
+                setPosition(widget, x, y);
+                setWidth(widget, buttonWidth);
+                setInt(widget, SET_HEIGHT_METHODS, buttonHeight);
+                row++;
+            }
+        } else {
+            for (Object widget : actions) {
+                if (widget != null) {
+                    TITLE_BUTTONS.add(widget);
+                }
+            }
         }
 
+        // Realms jest trwale wyłączone; nie ma ustawienia przywracającego przycisk.
         for (Object widget : new ArrayList<>(children)) {
-            if (widget == singleplayer || widget == multiplayer || widget == options || widget == quit) {
-                continue;
-            }
-            Integer widgetWidth = invokeInt(widget, WIDTH_METHODS);
-            if (isButtonLike(widget) && widgetWidth != null && widgetWidth <= 20) {
+            if (isRealmWidget(widget)) {
                 removeWidget(screen, children, widget);
             }
         }
+        if (!force) {
+            removeRealmWidgetsFromFields(screen);
+        }
+    }
+
+    /**
+     * Bezpieczna kosmetyka ekranu tytułowego wywoływana z
+     * Screen.renderWithTooltip (class_437/method_47413).
+     *
+     * ROBIMY TYLKO DWIE RZECZY: gasimy splash i chowamy widgety Realms.
+     * Nie przesuwamy ani nie skalujemy żadnych przycisków — układ ekranu
+     * tytułowego pozostaje w 100% vanilla.
+     */
+    public static void applyTitleCosmetics(Object screen) {
+        if (screen == null) {
+            return;
+        }
+        Class<?> titleScreen = AstraClient.classOrNull("net.minecraft.class_442");
+        if (titleScreen == null || !titleScreen.isInstance(screen)) {
+            return;
+        }
+
+        beforeTitleRender(screen);
+
+        List<Object> children = screenWidgets(screen);
+        for (Object widget : new ArrayList<>(children)) {
+            if (isRealmWidget(widget)) {
+                removeWidget(screen, children, widget);
+            }
+        }
+        removeRealmWidgetsFromFields(screen);
     }
 
     public static void beforeTitleRender(Object screen) {
-        // SplashTextRenderer is a separate renderer, not part of the logo texture.
-        Field splash = findField(screen.getClass(), "field_2586");
-        if (splash != null && !splash.getType().isPrimitive()) {
+        if (screen == null || !AstraConfig.get("visual.hideSplash", true)) {
+            return;
+        }
+        for (String fieldName : SPLASH_FIELDS) {
+            Field splash = findField(screen.getClass(), fieldName);
+            if (splash == null || splash.getType().isPrimitive()) {
+                continue;
+            }
             try {
                 splash.setAccessible(true);
                 splash.set(screen, null);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Optional on versions with a different title screen.
             }
         }
     }
 
     private static boolean isOptions(String text) {
         String normalized = text.toLowerCase();
-        return normalized.contains("option") || normalized.contains("ustawien");
+        return normalized.contains("option") || normalized.contains("ustawien")
+            || normalized.contains("ustawie");
     }
 
-    private static boolean isButtonLike(Object widget) {
-        return widget != null && findMethod(widget.getClass(), "method_25369", 0) != null
-            && invokeInt(widget, X_METHODS) != null && invokeInt(widget, Y_METHODS) != null;
+    private static boolean isRealm(String text) {
+        String normalized = text.toLowerCase();
+        return normalized.contains("realm") || normalized.contains("realms");
     }
+
+    private static boolean isExit(String text) {
+        String normalized = text.toLowerCase();
+        return normalized.contains("quit") || normalized.contains("exit")
+            || normalized.contains("wyj") || normalized.contains("menu.quit");
+    }
+
+    // ------------------------------------------------------------- refleksja
 
     private static List<Object> screenWidgets(Object screen) {
-        Method childrenMethod = findMethod(screen.getClass(), "method_25396", 0);
-        if (childrenMethod != null) {
+        Method cached = CHILDREN_CACHE.get(screen.getClass());
+        if (cached == null) {
+            cached = findMethod(screen.getClass(), "method_25396", 0);
+            if (cached != null) {
+                CHILDREN_CACHE.put(screen.getClass(), cached);
+            }
+        }
+        if (cached != null) {
             try {
-                childrenMethod.setAccessible(true);
-                Object value = childrenMethod.invoke(screen);
+                cached.setAccessible(true);
+                Object value = cached.invoke(screen);
                 if (value instanceof List<?> items) {
                     @SuppressWarnings("unchecked")
                     List<Object> cast = (List<Object>) items;
                     return cast;
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Fall back to the field scan for older Screen implementations.
             }
         }
         List<List<Object>> fields = listFields(screen);
@@ -261,7 +352,9 @@ public final class AstraRuntime {
         hideWidget(widget);
         removeFromList(children, widget);
         for (List<Object> list : listFields(screen)) {
-            removeFromList(list, widget);
+            if (list != children) {
+                removeFromList(list, widget);
+            }
         }
     }
 
@@ -269,7 +362,7 @@ public final class AstraRuntime {
         try {
             list.remove(widget);
         } catch (UnsupportedOperationException ignored) {
-            // The visibility flags above still suppress rendering.
+        } catch (RuntimeException ignored) {
         }
     }
 
@@ -282,41 +375,14 @@ public final class AstraRuntime {
         setInt(widget, SET_WIDTH_METHODS, width);
     }
 
-    private static boolean isRealm(String text) {
-        String normalized = text.toLowerCase();
-        return normalized.contains("realm") || normalized.contains("realms");
-    }
-
-    private static boolean isExit(String text) {
-        String normalized = text.toLowerCase();
-        return normalized.contains("quit") || normalized.contains("exit")
-            || normalized.contains("wyj") || normalized.contains("menu.quit");
-    }
-
     private static void fill(Object graphics, int left, int top, int right, int bottom, int color) {
-        for (Method method : allMethods(graphics.getClass())) {
-            if (method.getParameterCount() != 5 || method.getReturnType() != void.class || !allInts(method.getParameterTypes())) {
-                continue;
-            }
-            String name = method.getName();
-            if (!name.equals("method_25294") && !name.equals("fill") && !name.equals("a")) {
-                continue;
-            }
-            try {
-                method.setAccessible(true);
-                method.invoke(graphics, left, top, right, bottom, color);
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Rendering the accent is optional; vanilla rendering remains intact.
-            }
-            return;
-        }
+        AstraDraw.fill(graphics, left, top, right, bottom, color);
     }
 
     private static String textOf(Object widget) {
         if (widget == null) {
             return "";
         }
-
         for (String methodName : TEXT_METHODS) {
             Method method = findMethod(widget.getClass(), methodName, 0);
             if (method == null) {
@@ -329,12 +395,15 @@ public final class AstraRuntime {
                     return value;
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Try the field-based compatibility path below.
             }
         }
-
+        // Fallback: tylko pola tekstowe, żeby nie złapać losowego obiektu.
         for (Field field : allFields(widget.getClass())) {
             if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            Class<?> type = field.getType();
+            if (type != String.class && !CharSequence.class.isAssignableFrom(type)) {
                 continue;
             }
             try {
@@ -344,7 +413,20 @@ public final class AstraRuntime {
                     return value;
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Try the next field. Widgets differ between game versions.
+            }
+        }
+        // Ostatnia szansa: komponent Text (getString()).
+        for (Field field : allFields(widget.getClass())) {
+            if (Modifier.isStatic(field.getModifiers())) {
+                continue;
+            }
+            try {
+                field.setAccessible(true);
+                String value = readableString(field.get(widget));
+                if (!value.isBlank() && value.length() < 120) {
+                    return value;
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
         }
         return "";
@@ -357,16 +439,39 @@ public final class AstraRuntime {
         if (value instanceof CharSequence sequence) {
             return sequence.toString();
         }
-        Method getString = findMethod(value.getClass(), "getString", 0);
-        if (getString == null || getString.getReturnType() != String.class) {
-            return "";
+        // In Minecraft 1.21.9+, method_10851 is getContent() and returns
+        // TextContent, while older releases used intermediary names differently.
+        // Accept only actual String getters, then try the cross-version fallback.
+        for (String methodName : new String[] {"method_10851", "getString"}) {
+            Method getter = findMethod(value.getClass(), methodName, 0);
+            if (getter == null || getter.getReturnType() != String.class) {
+                continue;
+            }
+            try {
+                getter.setAccessible(true);
+                Object out = getter.invoke(value);
+                if (out != null && !String.valueOf(out).isBlank()) {
+                    return String.valueOf(out);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
         }
-        try {
-            getString.setAccessible(true);
-            return String.valueOf(getString.invoke(value));
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
-            return "";
+        for (String methodName : new String[] {"method_10858", "asTruncatedString"}) {
+            Method getter = findMethod(value.getClass(), methodName, 1);
+            if (getter == null || getter.getReturnType() != String.class
+                || getter.getParameterTypes()[0] != int.class) {
+                continue;
+            }
+            try {
+                getter.setAccessible(true);
+                Object out = getter.invoke(value, 32767);
+                if (out != null && !String.valueOf(out).isBlank()) {
+                    return String.valueOf(out);
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
         }
+        return "";
     }
 
     private static List<List<Object>> listFields(Object value) {
@@ -385,40 +490,9 @@ public final class AstraRuntime {
                     result.add(cast);
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Optional compatibility path.
             }
         }
         return result;
-    }
-
-    private static void setAlpha(Object value, float number) {
-        float alpha = Math.min(1f, Math.max(0.84f, number));
-        for (String methodName : ALPHA_METHODS) {
-            Method method = findMethod(value.getClass(), methodName, 1);
-            if (method == null || method.getParameterTypes()[0] != float.class) {
-                continue;
-            }
-            try {
-                method.setAccessible(true);
-                method.invoke(value, alpha);
-                return;
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Try the field fallback.
-            }
-        }
-
-        for (Field field : allFields(value.getClass())) {
-            if (field.getType() != float.class || Modifier.isStatic(field.getModifiers()) || Modifier.isFinal(field.getModifiers())) {
-                continue;
-            }
-            try {
-                field.setAccessible(true);
-                field.setFloat(value, alpha);
-                return;
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Alpha animation is cosmetic.
-            }
-        }
     }
 
     private static Integer invokeInt(Object value, String[] methodNames) {
@@ -431,7 +505,6 @@ public final class AstraRuntime {
                 method.setAccessible(true);
                 return (Integer) method.invoke(value);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Try the next compatibility name.
             }
         }
         return null;
@@ -448,7 +521,6 @@ public final class AstraRuntime {
                 method.invoke(value, number);
                 return;
             } catch (ReflectiveOperationException | RuntimeException ignored) {
-                // Try the next compatibility name or the field fallback.
             }
         }
     }
@@ -472,7 +544,6 @@ public final class AstraRuntime {
             field.setAccessible(true);
             field.setInt(value, number);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
-            // The visibility flags are enough when the field is unavailable.
         }
     }
 
@@ -494,7 +565,6 @@ public final class AstraRuntime {
             try {
                 return current.getDeclaredField(name);
             } catch (NoSuchFieldException ignored) {
-                // Continue through the widget hierarchy.
             }
         }
         return null;
@@ -508,7 +578,6 @@ public final class AstraRuntime {
                 }
             }
         } catch (SecurityException ignored) {
-            // Fall through to declared methods.
         }
         for (Method method : allMethods(type)) {
             if (method.getName().equals(name) && method.getParameterCount() == parameterCount) {

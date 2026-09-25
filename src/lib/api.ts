@@ -5,6 +5,7 @@ import {
   cloneInitialState,
   type AddModInput,
   type AuthenticatedUser,
+  type BuiltinUpdateInfo,
   type DeviceCodeInfo,
   type LauncherState,
   type LaunchExit,
@@ -57,10 +58,11 @@ export async function saveLauncherState(state: LauncherState): Promise<void> {
   }
 }
 
-export async function launchInstance(profileId: string): Promise<LaunchResult> {
+/** Launches a profile; with `server` set, Minecraft joins that server right after starting. */
+export async function launchInstance(profileId: string, server?: string): Promise<LaunchResult> {
   if (isTauri()) {
     try {
-      return await invoke<LaunchResult>('launch_instance', { profileId });
+      return await invoke<LaunchResult>('launch_instance', { profileId, server: server ?? null });
     } catch (error) {
       return { status: 'error', message: `Nie udało się uruchomić instancji: ${String(error)}` };
     }
@@ -90,8 +92,46 @@ export async function chooseModFile(): Promise<string | null> {
   return typeof selected === 'string' ? selected : null;
 }
 
+export async function chooseJavaExecutable(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    title: 'Wybierz Java 21',
+    filters: [{ name: 'Java', extensions: ['exe'] }]
+  });
+  return typeof selected === 'string' ? selected : null;
+}
+
 export async function importModThroughRust(profileId: string, path: string): Promise<ModInfo> {
   return invoke<ModInfo>('import_mod', { profileId, path });
+}
+
+export async function removeModThroughRust(profileId: string, modId: string): Promise<void> {
+  if (!isTauri()) return;
+  await invoke('remove_mod', { profileId, modId });
+}
+
+export async function checkBuiltinModUpdate(): Promise<BuiltinUpdateInfo | null> {
+  if (!isTauri()) return null;
+  return invoke<BuiltinUpdateInfo>('check_builtin_mod_update');
+}
+
+export async function updateBuiltinMod(): Promise<BuiltinUpdateInfo | null> {
+  if (!isTauri()) return null;
+  return invoke<BuiltinUpdateInfo>('update_builtin_mod');
+}
+
+export async function listenForBuiltinModUpdate(
+  handler: (info: BuiltinUpdateInfo) => void
+): Promise<UnlistenFn | null> {
+  if (!isTauri()) return null;
+  return listen<BuiltinUpdateInfo>('builtin-mod-updated', (event) => handler(event.payload));
+}
+
+export async function setModEnabledThroughRust(profileId: string, modId: string, enabled: boolean): Promise<ModInfo | null> {
+  if (!isTauri()) return null;
+  return invoke<ModInfo>('set_mod_enabled', { profileId, modId, enabled });
 }
 
 export async function loginWithMicrosoft(): Promise<AuthenticatedUser> {
