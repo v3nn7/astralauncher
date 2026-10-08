@@ -429,7 +429,7 @@
         {/await}
       {:else if activeView === 'profiles'}
         {#await import('./lib/components/ProfilesView.svelte') then module}
-          <svelte:component this={module.default} profiles={state.profiles} activeProfileId={state.activeProfileId} versions={availableVersions} onSelectProfile={selectProfile} onCreateProfile={createProfile} onDeleteProfile={deleteProfile} />
+          <svelte:component this={module.default} profiles={state.profiles} activeProfileId={state.activeProfileId} versions={availableVersions} onSelectProfile={selectProfile} onCreateProfile={createProfile} onDeleteProfile={deleteProfile} onModpackInstalled={() => void refreshState()} />
         {:catch}
           <div class="loading-state"><strong>Nie udało się wczytać profili.</strong><span>Spróbuj ponownie uruchomić launcher.</span></div>
         {/await}

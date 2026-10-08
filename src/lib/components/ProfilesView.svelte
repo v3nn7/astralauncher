@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import SelectMenu from './SelectMenu.svelte';
+  import ModpackModal from './ModpackModal.svelte';
   import { loaderIcon, profileBackground } from '../art';
   import type { CreateProfileInput, ModLoader, Profile } from '../types';
 
@@ -9,9 +10,11 @@
   export let onSelectProfile: (id: string) => void = () => undefined;
   export let onCreateProfile: (input: CreateProfileInput) => void = () => undefined;
   export let onDeleteProfile: (id: string) => void = () => undefined;
+  export let onModpackInstalled: () => void = () => undefined;
   export let versions: string[] = ['1.21.11', '1.21.10', '1.21.9', '1.21.1', '1.20.6', '1.20.1', '1.19.4'];
 
   let showCreate = false;
+  let showModpacks = false;
   let name = '';
   let version = '1.21.11';
   let loader: ModLoader = 'Fabric';
@@ -45,7 +48,10 @@
         <p>Twórz osobne światy z własną wersją Minecrafta, loaderem i zestawem modów.</p>
       </div>
     </div>
-    <button class="btn-orange" on:click={openCreate}><Icon name="plus" size={16} strokeWidth={2.4} /> Nowy profil</button>
+    <div class="heading-actions">
+      <button class="btn-dark" on:click={() => (showModpacks = true)}><Icon name="archive" size={16} /> Modpack</button>
+      <button class="btn-orange" on:click={openCreate}><Icon name="plus" size={16} strokeWidth={2.4} /> Nowy profil</button>
+    </div>
   </div>
 
   <div class="stats">
@@ -95,6 +101,8 @@
     </button>
   </div>
 
+  {#if showModpacks}<ModpackModal onClose={() => (showModpacks = false)} onInstalled={onModpackInstalled} />{/if}
+
   {#if showCreate}
     <div class="modal-backdrop" role="presentation" on:click={(event) => event.currentTarget === event.target && (showCreate = false)}>
       <form class="modal" style={`--accent: ${color}`} on:submit|preventDefault={createProfile}>
@@ -113,6 +121,7 @@
   .profiles-view { display: flex; flex-direction: column; gap: 20px; }
 
   .view-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; animation: ui-rise 420ms var(--ease-out) both; }
+  .heading-actions { display: flex; gap: 10px; }
   .heading-title { display: flex; align-items: center; gap: 14px; }
   .heading-icon { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 12px; color: #fff; background: linear-gradient(145deg, var(--accent-bright), var(--accent)); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, 0.25), 0 8px 20px rgba(240, 122, 28, 0.3); transform: rotate(-6deg); }
   h1 { margin: 0 0 4px; color: #fff; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; }

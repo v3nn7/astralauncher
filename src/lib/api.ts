@@ -13,7 +13,8 @@ import {
   type LaunchProgress,
   type LaunchResult,
   type ModInfo,
-  type ModrinthProject
+  type ModrinthProject,
+  type Profile
 } from './types';
 
 const browserStorageKey = 'astra-launcher-state';
@@ -222,3 +223,126 @@ export async function installModrinthMod(profileId: string, project: ModrinthPro
     loader
   });
 }
+<<<<<<< Updated upstream
+=======
+
+export interface ServerStatus {
+  online: boolean;
+  playersOnline: number;
+  playersMax: number;
+  version: string;
+  motd: string;
+  favicon: string | null;
+  latencyMs: number;
+  error: string | null;
+}
+
+/** Live Server List Ping (players, latency, MOTD, favicon). */
+export async function fetchServerStatus(address: string): Promise<ServerStatus> {
+  if (isTauri()) return invoke<ServerStatus>('server_status', { address });
+  return { online: true, playersOnline: 42, playersMax: 100, version: 'Podgląd', motd: 'Tryb przeglądarkowy — status przykładowy', favicon: null, latencyMs: 35, error: null };
+}
+
+// ---- Skins & capes (Minecraft Services API) ----------------------------------
+
+export interface Cape {
+  id: string;
+  alias: string;
+  url: string;
+  active: boolean;
+}
+
+export interface Cosmetics {
+  username: string;
+  skinUrl: string | null;
+  skinVariant: 'CLASSIC' | 'SLIM' | string;
+  capes: Cape[];
+}
+
+export async function getCosmetics(): Promise<Cosmetics> {
+  if (!isTauri()) return { username: 'Gracz', skinUrl: null, skinVariant: 'CLASSIC', capes: [] };
+  return invoke<Cosmetics>('get_cosmetics');
+}
+
+export async function chooseSkinFile(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const selected = await open({ multiple: false, directory: false, filters: [{ name: 'Skin Minecraft (PNG 64×64)', extensions: ['png'] }] });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function uploadSkin(path: string, variant: 'classic' | 'slim'): Promise<Cosmetics> {
+  return invoke<Cosmetics>('upload_skin', { path, variant });
+}
+
+export async function setCape(capeId: string | null): Promise<Cosmetics> {
+  return invoke<Cosmetics>('set_cape', { capeId });
+}
+
+// ---- Screenshots ---------------------------------------------------------------
+
+export interface Screenshot {
+  path: string;
+  fileName: string;
+  profileId: string;
+  profileName: string;
+  takenAt: number;
+  size: number;
+}
+
+export async function listScreenshots(): Promise<Screenshot[]> {
+  if (!isTauri()) return [];
+  return invoke<Screenshot[]>('list_screenshots');
+}
+
+/** URL the webview can load for a screenshot on disk (asset protocol, scoped to screenshot folders). */
+export function screenshotUrl(path: string): string {
+  return isTauri() ? convertFileSrc(path) : '';
+}
+
+export async function revealScreenshot(profileId: string, path?: string): Promise<void> {
+  if (isTauri()) await invoke('reveal_screenshot', { path: path ?? null, profileId });
+}
+
+// ---- Modpacks (.mrpack) --------------------------------------------------------
+
+export interface ModpackHit {
+  projectId: string;
+  title: string;
+  description: string;
+  iconUrl: string | null;
+  downloads: number;
+  versions: string[];
+  categories: string[];
+}
+
+export interface ModpackProgress {
+  label: string;
+  detail: string;
+  progress: number;
+  done: boolean;
+}
+
+export async function searchModpacks(query: string): Promise<ModpackHit[]> {
+  if (!isTauri()) return [];
+  return invoke<ModpackHit[]>('search_modpacks', { query });
+}
+
+export async function installModpack(projectId: string): Promise<Profile> {
+  return invoke<Profile>('install_modpack', { projectId });
+}
+
+export async function chooseModpackFile(): Promise<string | null> {
+  if (!isTauri()) return null;
+  const selected = await open({ multiple: false, directory: false, filters: [{ name: 'Modpack Modrinth', extensions: ['mrpack'] }] });
+  return typeof selected === 'string' ? selected : null;
+}
+
+export async function importModpackFile(path: string): Promise<Profile> {
+  return invoke<Profile>('import_modpack_file', { path });
+}
+
+export async function listenForModpackProgress(handler: (progress: ModpackProgress) => void): Promise<UnlistenFn | null> {
+  if (!isTauri()) return null;
+  return listen<ModpackProgress>('modpack-progress', (event) => handler(event.payload));
+}
+>>>>>>> Stashed changes
