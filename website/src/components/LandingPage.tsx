@@ -153,7 +153,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* Modrinth + Mysticube */}
+        {/* Modrinth + Updates */}
         <section className="section section-alt">
           <div className="container banner-grid">
             <article className="banner-card">

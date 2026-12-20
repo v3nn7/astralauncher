@@ -30,16 +30,7 @@ export interface ServerInfo {
   featured: boolean;
 }
 
-export const pinnedServers: ServerInfo[] = [
-  {
-    id: 'mysticube',
-    name: 'Mysticube',
-    address: 'mysticube.pl',
-    description: 'Polecany serwer społeczności Astra.',
-    color: '#e87920',
-    featured: true
-  }
-];
+export const pinnedServers: ServerInfo[] = [];
 
 export interface Profile {
   id: string;
