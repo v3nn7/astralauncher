@@ -39,10 +39,18 @@ Copy-Item -Path (Join-Path $resourceRoot '*') -Destination $resources -Recurse -
 Copy-Item -Path (Join-Path $PSScriptRoot 'assets\*') -Destination (Join-Path $resources 'assets') -Recurse -Force
 Copy-Item -Path (Join-Path $PSScriptRoot 'multiversion') -Destination (Join-Path $resources 'multiversion') -Recurse -Force
 
+$libsRoot = Join-Path $PSScriptRoot 'libs'
+$lwjglBase = Join-Path $env:APPDATA 'AstraLauncher\game\libraries\org\lwjgl'
 $javaFiles = @(Get-ChildItem -Path $sourceRoot -Filter '*.java' -Recurse | Select-Object -ExpandProperty FullName)
 $stubFiles = @(Get-ChildItem -Path $stubRoot -Filter '*.java' -Recurse | Select-Object -ExpandProperty FullName)
 $classpathEntries = @()
-foreach ($entry in @($MinecraftJar, $MixinJar)) {
+foreach ($entry in @(
+  $MinecraftJar,
+  $MixinJar,
+  (Join-Path $libsRoot 'lwjgl-nanovg-3.3.3.jar'),
+  (Join-Path $lwjglBase 'lwjgl\3.3.3\lwjgl-3.3.3.jar'),
+  (Join-Path $lwjglBase 'lwjgl-opengl\3.3.3\lwjgl-opengl-3.3.3.jar')
+)) {
   if (Test-Path -LiteralPath $entry) { $classpathEntries += $entry }
 }
 $classpath = ($classpathEntries -join ';')
@@ -52,6 +60,25 @@ if ($LASTEXITCODE -ne 0) {
   throw "Nie udalo sie skompilowac wbudowanego moda Fabric (kod $LASTEXITCODE)."
 }
 Remove-Item -LiteralPath (Join-Path $classes 'net') -Recurse -Force -ErrorAction SilentlyContinue
+
+# Bundle lwjgl-nanovg classes and Windows x64 natives inside the mod JAR.
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+foreach ($nvgJar in @(
+  (Join-Path $libsRoot 'lwjgl-nanovg-3.3.3.jar'),
+  (Join-Path $libsRoot 'lwjgl-nanovg-3.3.3-natives-windows.jar')
+)) {
+  if (Test-Path -LiteralPath $nvgJar) {
+    $zip = [System.IO.Compression.ZipFile]::OpenRead($nvgJar)
+    foreach ($entry in $zip.Entries) {
+      if ($entry.FullName -like 'META-INF/*' -or $entry.FullName.EndsWith('/')) { continue }
+      $dest = Join-Path $classes $entry.FullName
+      $destDir = Split-Path -Parent $dest
+      New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+      [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $dest, $true)
+    }
+    $zip.Dispose()
+  }
+}
 
 $jarParent = Split-Path -Parent $OutputJar
 New-Item -ItemType Directory -Force -Path $jarParent | Out-Null
