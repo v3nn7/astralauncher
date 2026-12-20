@@ -104,12 +104,40 @@ public final class AstraDraw {
             return;
         }
         int r = Math.max(0, Math.min(radius, Math.min(width, height) / 2));
-        if ((border >>> 24) != 0) {
-            shape(drawContext, x, y, width, height, r, border);
-        }
-        int inset = (border >>> 24) != 0 ? 1 : 0;
-        if ((background >>> 24) != 0) {
+        boolean hasBorder = (border >>> 24) != 0;
+        boolean hasBg = (background >>> 24) != 0;
+        if (hasBg) {
+            int inset = hasBorder ? 1 : 0;
             shape(drawContext, x + inset, y + inset, width - inset * 2, height - inset * 2, Math.max(0, r - inset), background);
+        }
+        if (hasBorder) {
+            shapeBorder(drawContext, x, y, width, height, r, border);
+        }
+    }
+
+    /** Crisp 1px perimeter border with rounded corners (never bleeds behind translucent fill). */
+    private static void shapeBorder(Object drawContext, int x, int y, int width, int height, int radius, int color) {
+        if (radius <= 1) {
+            outline(drawContext, x, y, width, height, color);
+            return;
+        }
+        // Left & right vertical edges
+        fill(drawContext, x, y + radius, x + 1, y + height - radius, color);
+        fill(drawContext, x + width - 1, y + radius, x + width, y + height - radius, color);
+        // Top & bottom curved rows
+        for (int i = 0; i < radius; i++) {
+            int inset = insetFor(radius, i);
+            if (i == 0) {
+                fill(drawContext, x + inset, y, x + width - inset, y + 1, color);
+                fill(drawContext, x + inset, y + height - 1, x + width - inset, y + height, color);
+            } else {
+                int prevInset = insetFor(radius, i - 1);
+                int seg = Math.max(1, prevInset - inset);
+                fill(drawContext, x + inset, y + i, x + inset + seg, y + i + 1, color);
+                fill(drawContext, x + width - inset - seg, y + i, x + width - inset, y + i + 1, color);
+                fill(drawContext, x + inset, y + height - 1 - i, x + inset + seg, y + height - i, color);
+                fill(drawContext, x + width - inset - seg, y + height - 1 - i, x + width - inset, y + height - i, color);
+            }
         }
     }
 
@@ -395,7 +423,7 @@ public final class AstraDraw {
         arguments[4] = color;
         for (int i = 5; i < params.length; i++) {
             if (params[i] == boolean.class) {
-                arguments[i] = hasShadow && i == 5 ? Boolean.TRUE : Boolean.FALSE;
+                arguments[i] = shadow && hasShadow && i == 5 ? Boolean.TRUE : Boolean.FALSE;
             } else if (params[i] == int.class) {
                 arguments[i] = 0;
             } else if (params[i] == float.class) {

@@ -2,7 +2,7 @@ Astra!
 Kosmicznie!
 Wystrzel w kosmos!
 Zasilane Fabric!
-Astra Client 0.4.8!
+Astra Client 0.5.1!
 Bez Realms!
 Panorama Astra!
 Lecimy na orbitę!

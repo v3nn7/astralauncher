@@ -176,11 +176,11 @@ public class AstraMenuScreen extends class_437 {
 
     private void layout(Object context) {
         int[] size = screenSize(context);
-        panelW = Math.max(270, Math.min(980, size[0] - 24));
-        panelH = Math.max(230, Math.min(660, size[1] - 24));
+        panelW = Math.max(270, Math.min(720, size[0] - 56));
+        panelH = Math.max(230, Math.min(440, size[1] - 48));
         panelX = (size[0] - panelW) / 2;
         panelY = (size[1] - panelH) / 2;
-        sidebarW = panelW < 570 ? 58 : 166;
+        sidebarW = panelW < 520 ? 58 : 158;
         contentX = panelX + sidebarW;
         contentY = panelY + HEADER_H;
         contentW = panelW - sidebarW;
@@ -206,7 +206,9 @@ public class AstraMenuScreen extends class_437 {
         // Soft orange glow behind the panel.
         AstraDraw.gradient(context, 0, size[1] - size[1] / 3, size[0], size[1] / 3, 0x00e87924, 0x22e87924);
         AstraComponents.panel(context, panelX, panelY, panelW, panelH);
-        AstraDraw.fill(context, panelX + 1, panelY + 1, contentX, panelY + panelH - 1, AstraTheme.SIDEBAR);
+        AstraDraw.fill(context, panelX + 1, panelY + 8, contentX, panelY + panelH - 8, AstraTheme.SIDEBAR);
+        AstraDraw.fill(context, panelX + 8, panelY + 1, contentX, panelY + 8, AstraTheme.SIDEBAR);
+        AstraDraw.fill(context, panelX + 8, panelY + panelH - 8, contentX, panelY + panelH - 1, AstraTheme.SIDEBAR);
         drawAccentStrip(context);
         AstraDraw.fill(context, contentX, panelY + 1, contentX + 1, panelY + panelH - 1, AstraTheme.DIVIDER);
         drawSidebar(context, mouseX, mouseY);
@@ -230,18 +232,18 @@ public class AstraMenuScreen extends class_437 {
         drawTooltip(context, mouseX, mouseY);
     }
 
-    /** Animated shimmering accent line along the top edge of the panel. */
+    /** Subtle animated 1px accent line along the top edge inside the rounded corners. */
     private void drawAccentStrip(Object context) {
-        int left = panelX + 1;
-        int width = panelW - 2;
-        AstraDraw.fill(context, left, panelY + 1, left + width, panelY + 3, AstraTheme.ACCENT);
+        int left = panelX + 12;
+        int width = panelW - 24;
+        AstraDraw.fill(context, left, panelY + 1, left + width, panelY + 2, AstraDraw.withAlpha(AstraTheme.ACCENT, 0.55f));
         if (AstraConfig.get("ui.reducedMotion", false)) return;
         float phase = (time() * 0.45f) % 1.6f - 0.3f;
-        int shineW = Math.max(40, width / 5);
+        int shineW = Math.max(36, width / 5);
         int shineX = left + (int) (phase * width);
         int from = Math.max(left, shineX);
         int to = Math.min(left + width, shineX + shineW);
-        if (to > from) AstraDraw.fill(context, from, panelY + 1, to, panelY + 3, AstraTheme.ACCENT_BRIGHT);
+        if (to > from) AstraDraw.fill(context, from, panelY + 1, to, panelY + 2, AstraTheme.ACCENT_BRIGHT);
     }
 
     private void drawSidebar(class_332 context, int mouseX, int mouseY) {

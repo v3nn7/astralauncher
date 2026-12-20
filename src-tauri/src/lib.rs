@@ -145,9 +145,102 @@ fn write_state(state: &LauncherState) -> Result<(), String> {
     std::fs::write(path, bytes).map_err(|error| error.to_string())
 }
 
+fn sync_profile_mods_from_disk(profile: &mut Profile) -> bool {
+    let mods_dir = minecraft::default_game_root()
+        .join("profiles")
+        .join(&profile.id)
+        .join("mods");
+    let Ok(entries) = std::fs::read_dir(&mods_dir) else {
+        return false;
+    };
+
+    let mut changed = false;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() {
+            continue;
+        }
+        let file_name = entry.file_name().to_string_lossy().to_string();
+        let lower = file_name.to_lowercase();
+        let (base_name, enabled) = if lower.ends_with(".jar.disabled") {
+            (&file_name[..file_name.len() - ".disabled".len()], false)
+        } else if lower.ends_with(".jar") {
+            (file_name.as_str(), true)
+        } else {
+            continue;
+        };
+
+        let base_lower = base_name.to_lowercase();
+        let already_present = profile.mods.iter().any(|existing| {
+            if let Some(existing_path) = &existing.path {
+                if let Some(existing_name) = PathBuf::from(existing_path).file_name() {
+                    let en = existing_name.to_string_lossy().to_lowercase();
+                    let en_base = en.strip_suffix(".disabled").unwrap_or(&en);
+                    if en_base == base_lower {
+                        return true;
+                    }
+                }
+            }
+            if base_lower.starts_with("astra-client") && existing.id == "astra-client" {
+                return true;
+            }
+            false
+        });
+
+        if already_present {
+            continue;
+        }
+
+        let stem = base_name.strip_suffix(".jar").unwrap_or(base_name);
+        let (id, name, version, source) = if base_lower.starts_with("astra-client") {
+            (
+                "astra-client".to_string(),
+                "Astra Client".to_string(),
+                builtin_mod::BUILTIN_VERSION.to_string(),
+                "Wbudowany".to_string(),
+            )
+        } else if base_lower.starts_with("fabric-api-") {
+            (
+                "fabric-api".to_string(),
+                "Fabric API".to_string(),
+                stem.trim_start_matches("fabric-api-").to_string(),
+                "Modrinth".to_string(),
+            )
+        } else {
+            (
+                stem.to_lowercase(),
+                stem.replace(['-', '_'], " "),
+                "-".to_string(),
+                "Lokalny".to_string(),
+            )
+        };
+
+        profile.mods.push(ModInfo {
+            id,
+            name,
+            version,
+            source,
+            enabled,
+            path: Some(path.to_string_lossy().to_string()),
+        });
+        changed = true;
+    }
+    changed
+}
+
 #[tauri::command]
 fn get_launcher_state() -> Result<LauncherState, String> {
-    read_state()
+    let mut state = read_state()?;
+    let mut changed = false;
+    for profile in &mut state.profiles {
+        if sync_profile_mods_from_disk(profile) {
+            changed = true;
+        }
+    }
+    if changed {
+        let _ = write_state(&state);
+    }
+    Ok(state)
 }
 
 #[tauri::command]

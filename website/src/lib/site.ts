@@ -15,6 +15,6 @@ export const SITE = {
   githubUrl: "https://github.com/v3nn7/astralauncher",
   releasesUrl: "https://github.com/v3nn7/astralauncher/releases/latest",
   issuesUrl: "https://github.com/v3nn7/astralauncher/issues",
-  version: "0.1.2",
+  version: "0.1.3",
   mcSupport: "1.20.x · 1.21.x · 26.x",
 } as const;

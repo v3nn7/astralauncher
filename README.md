@@ -6,7 +6,7 @@
 
 <p>
   <a href="https://github.com/v3nn7/astralauncher/releases/latest">
-    <img src="https://img.shields.io/badge/version-0.1.2-e87920?style=flat-square" alt="Version" />
+    <img src="https://img.shields.io/badge/version-0.1.3-e87920?style=flat-square" alt="Version" />
   </a>
   <img src="https://img.shields.io/badge/Minecraft-1.20.x%20%7C%201.21.x%20%7C%2026.x-2fcf5a?style=flat-square" alt="Minecraft Versions" />
   <img src="https://img.shields.io/badge/Tauri-2.x-24C8DB?style=flat-square&logo=tauri&logoColor=white" alt="Tauri 2" />

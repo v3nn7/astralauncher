@@ -25,12 +25,12 @@ public final class AstraHud {
     };
 
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm");
-    private static final int WIDTH = 178;
-    private static final int HEADER = 19;
-    private static final int LINE = 12;
-    private static final int PAD = 6;
-    private static final int KEY = 22;
-    private static final int KEY_GAP = 2;
+    private static final int WIDTH = 182;
+    private static final int HEADER = 22;
+    private static final int LINE = 13;
+    private static final int PAD = 7;
+    private static final int KEY = 23;
+    private static final int KEY_GAP = 3;
     private static final int KEYS_WIDTH = KEY * 3 + KEY_GAP * 2;
 
     private static int frames;
@@ -166,27 +166,28 @@ public final class AstraHud {
     // ---- drawing ------------------------------------------------------------
 
     private static void drawPanel(Object context, int x, int y, int height) {
-        AstraDraw.panel(context, x, y, WIDTH, height, 0xe00d0e0f, 0x38ffffff, 5);
-        AstraDraw.gradient(context, x + 1, y + 1, WIDTH - 2, HEADER - 1, 0x33f07a1c, 0x00f07a1c);
-        AstraDraw.fill(context, x + 1, y + 2, x + 3, y + HEADER - 2, AstraTheme.ACCENT);
+        AstraDraw.panel(context, x, y, WIDTH, height, 0xe80e1013, 0x24ffffff, 6);
+        AstraDraw.gradient(context, x + 1, y + 1, WIDTH - 2, HEADER - 1, 0x1ff07a1c, 0x00f07a1c);
+        AstraDraw.fill(context, x + 1, y + 4, x + 3, y + HEADER - 4, AstraTheme.ACCENT);
 
         // Little orange block logo.
-        int logoX = x + 8, logoY = y + 5;
+        int logoX = x + 8, logoY = y + 6;
         AstraDraw.fill(context, logoX, logoY, logoX + 9, logoY + 9, AstraTheme.ACCENT);
         AstraDraw.fill(context, logoX, logoY, logoX + 9, logoY + 2, AstraTheme.ACCENT_BRIGHT);
         AstraDraw.fill(context, logoX + 3, logoY + 3, logoX + 6, logoY + 6, 0xfffff4e0);
-        AstraDraw.textMedium(context, "ASTRA", logoX + 14, y + 6, AstraTheme.TEXT, false);
+        AstraDraw.textMedium(context, "ASTRA", logoX + 14, y + 7, AstraTheme.TEXT, false);
 
         if (widget("hud.fps")) {
             String value = fps + " FPS";
             int color = fps >= 60 ? AstraTheme.SUCCESS : fps >= 30 ? AstraTheme.ACCENT_BRIGHT : AstraTheme.DANGER;
             int width = AstraDraw.textWidth(value, AstraTheme.FONT_MEDIUM);
-            int badgeX = x + WIDTH - width - 14 - ICON_SLOT;
-            AstraDraw.panel(context, badgeX - 1, y + 3, width + 10 + ICON_SLOT, 13, AstraDraw.withAlpha(color, 0.16f), AstraDraw.withAlpha(color, 0.45f), 3);
-            AstraHudIcons.draw(context, AstraHudIcons.FPS, badgeX + 2, y + 4);
-            AstraDraw.textMedium(context, value, badgeX + 4 + ICON_SLOT, y + 6, color, false);
+            int pillW = width + 14;
+            int badgeX = x + WIDTH - pillW - 6;
+            AstraDraw.panel(context, badgeX, y + 4, pillW, 14, 0x99161a1f, AstraDraw.withAlpha(color, 0.45f), 4);
+            AstraDraw.fill(context, badgeX + 4, y + 9, badgeX + 7, y + 12, color);
+            AstraDraw.textMedium(context, value, badgeX + 10, y + 7, color, false);
         }
-        AstraDraw.fill(context, x + 6, y + HEADER, x + WIDTH - 6, y + HEADER + 1, AstraTheme.DIVIDER);
+        AstraDraw.fill(context, x + 8, y + HEADER, x + WIDTH - 8, y + HEADER + 1, AstraTheme.DIVIDER);
     }
 
     private static void drawRows(Object context, int x, int y, Info info) {
@@ -244,9 +245,10 @@ public final class AstraHud {
             long used = (runtime.totalMemory() - runtime.freeMemory()) / (1024L * 1024L);
             long max = Math.max(1, runtime.maxMemory() / (1024L * 1024L));
             int percent = (int) Math.min(100, used * 100 / max);
+            icon(context, AstraHudIcons.SPEED, left, cursor);
             AstraDraw.text(context, "Pamięć", left + ICON_SLOT, cursor, AstraTheme.TEXT_MUTED, false);
             int barX = left + ICON_SLOT + 38;
-            int barW = right - barX - 32;
+            int barW = right - barX - 28;
             bar(context, barX, cursor + 3, barW, percent, percent > 85 ? AstraTheme.DANGER : percent > 65 ? AstraTheme.ACCENT : AstraTheme.BLUE);
             String value = percent + "%";
             AstraDraw.text(context, value, right - AstraDraw.textWidth(value), cursor, AstraTheme.TEXT_SECONDARY, false);
@@ -309,7 +311,7 @@ public final class AstraHud {
     // ---- keystrokes ---------------------------------------------------------
 
     private static int keystrokesHeight() {
-        return KEY * 2 + KEY_GAP + KEY_GAP + 20 + KEY_GAP + 10;
+        return KEY * 2 + KEY_GAP + KEY_GAP + 24 + KEY_GAP + 10;
     }
 
     private static void drawKeystrokes(Object context, int x, int y) {
@@ -322,27 +324,27 @@ public final class AstraHud {
         int row3 = row2 + KEY + KEY_GAP;
         int mouseW = (KEYS_WIDTH - KEY_GAP) / 2;
         boolean cps = widget("hud.cps");
-        key(context, "LPM", AstraInput.ATTACK, left, row3, mouseW, 20, cps ? AstraInput.leftCps() + " CPS" : null);
-        key(context, "PPM", AstraInput.USE, left + mouseW + KEY_GAP, row3, mouseW, 20, cps ? AstraInput.rightCps() + " CPS" : null);
-        int row4 = row3 + 20 + KEY_GAP;
+        key(context, "LPM", AstraInput.ATTACK, left, row3, mouseW, 24, cps ? AstraInput.leftCps() + " CPS" : null);
+        key(context, "PPM", AstraInput.USE, left + mouseW + KEY_GAP, row3, mouseW, 24, cps ? AstraInput.rightCps() + " CPS" : null);
+        int row4 = row3 + 24 + KEY_GAP;
         key(context, "", AstraInput.JUMP, left, row4, KEYS_WIDTH, 10, null);
-        AstraDraw.fill(context, left + KEYS_WIDTH / 2 - 10, row4 + 4, left + KEYS_WIDTH / 2 + 10, row4 + 6, 0x80ffffff);
+        AstraDraw.fill(context, left + KEYS_WIDTH / 2 - 12, row4 + 4, left + KEYS_WIDTH / 2 + 12, row4 + 6, 0x99ffffff);
     }
 
     private static void key(Object context, String label, String binding, int x, int y, int w, int h, String sub) {
         float t = AstraMotion.toward("hud.key." + binding, AstraInput.pressed(binding));
-        int fill = AstraDraw.mix(0xc80d0e0f, 0xf0f07a1c, t);
-        int border = AstraDraw.mix(0x38ffffff, 0xffffb066, t);
-        AstraDraw.panel(context, x, y, w, h, fill, border, 3);
+        int fill = AstraDraw.mix(0xdc0e1013, 0xf2f07a1c, t);
+        int border = AstraDraw.mix(0x28ffffff, 0xffffb066, t);
+        AstraDraw.panel(context, x, y, w, h, fill, border, 4);
         if (label.isEmpty()) return;
         int color = AstraDraw.mix(AstraTheme.TEXT, 0xffffffff, t);
         int textW = AstraDraw.textWidth(label, AstraTheme.FONT_MEDIUM);
         if (sub == null) {
             AstraDraw.textMedium(context, label, x + (w - textW) / 2, y + (h - 8) / 2, color, false);
         } else {
-            AstraDraw.textMedium(context, label, x + (w - textW) / 2, y + 2, color, false);
+            AstraDraw.textMedium(context, label, x + (w - textW) / 2, y + 3, color, false);
             int subW = AstraDraw.textWidth(sub);
-            AstraDraw.text(context, sub, x + (w - subW) / 2, y + 11, AstraDraw.mix(AstraTheme.TEXT_MUTED, 0xffffffff, t), false);
+            AstraDraw.text(context, sub, x + (w - subW) / 2, y + 13, AstraDraw.mix(AstraTheme.TEXT_MUTED, 0xffffffff, t), false);
         }
     }
 
