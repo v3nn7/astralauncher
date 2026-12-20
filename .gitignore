@@ -7,3 +7,8 @@ src-tauri/gen
 *.log
 .tmp
 src-tauri/builtin-mod/.build
+website/node_modules
+website/.next
+website/out
+website/next-env.d.ts
+*.tsbuildinfo

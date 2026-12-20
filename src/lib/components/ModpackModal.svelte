@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { chooseModpackFile, importModpackFile, installModpack, listenForModpackProgress, searchModpacks, type ModpackHit, type ModpackProgress } from '../api';
-  import { notify } from '../notifications';
   import type { Profile } from '../types';
 
   export let onClose: () => void = () => undefined;
@@ -33,7 +32,6 @@
     progress = { label: 'Przygotowuję…', detail: '', progress: 0, done: false };
     try {
       const profile = await task();
-      notify('Modpack zainstalowany', `${profile.name} (${profile.loader} ${profile.version}) jest gotowy do gry.`, 'success');
       onInstalled(profile);
       onClose();
     } catch (reason) {

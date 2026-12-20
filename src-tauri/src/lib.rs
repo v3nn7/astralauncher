@@ -2,13 +2,7 @@ mod auth;
 mod builtin_mod;
 mod minecraft;
 mod modrinth;
-<<<<<<< Updated upstream
-=======
-mod server_status;
-mod cosmetics;
-mod screenshots;
 mod modpack;
->>>>>>> Stashed changes
 
 use auth::{DeviceCodeInfo, MinecraftSession};
 use serde::{Deserialize, Serialize};
@@ -669,27 +663,6 @@ async fn launch_instance(app: AppHandle, profile_id: String, server: Option<Stri
     })
 }
 
-<<<<<<< Updated upstream
-=======
-/// Session of the active account, refreshed from saved tokens.
-async fn active_session() -> Result<MinecraftSession, String> {
-    let state = read_state()?;
-    let account_id = state.account_id.filter(|_| state.authenticated).ok_or_else(|| "Zaloguj się kontem Microsoft.".to_string())?;
-    auth::try_auto_login(&account_id).await.map_err(|error| format!("Sesja Microsoft wymaga ponownego logowania: {error}"))
-}
-
-/// Updates the saved skin URL after a skin change so the UI and account list follow.
-fn store_skin_url(skin_url: Option<String>) -> Result<(), String> {
-    let mut state = read_state()?;
-    state.skin_url = skin_url.clone();
-    if let Some(uuid) = state.account_id.clone() {
-        if let Some(account) = state.accounts.iter_mut().find(|account| account.uuid == uuid) {
-            account.skin_url = skin_url;
-        }
-    }
-    write_state(&state)
-}
-
 #[tauri::command]
 async fn search_modpacks(query: String) -> Result<Vec<modpack::ModpackHit>, String> {
     modpack::search(&query).await
@@ -704,41 +677,6 @@ async fn install_modpack(app: AppHandle, project_id: String) -> Result<Profile, 
 async fn import_modpack_file(app: AppHandle, path: String) -> Result<Profile, String> {
     modpack::import(&app, std::path::Path::new(&path)).await
 }
-
-#[tauri::command]
-fn list_screenshots() -> Result<Vec<screenshots::Screenshot>, String> {
-    Ok(screenshots::list(&read_state()?.profiles))
-}
-
-#[tauri::command]
-fn reveal_screenshot(path: Option<String>, profile_id: String) -> Result<(), String> {
-    screenshots::reveal(path.as_deref(), &profile_id)
-}
-
-#[tauri::command]
-async fn get_cosmetics() -> Result<cosmetics::Cosmetics, String> {
-    cosmetics::fetch(&active_session().await?).await
-}
-
-#[tauri::command]
-async fn upload_skin(path: String, variant: String) -> Result<cosmetics::Cosmetics, String> {
-    let result = cosmetics::upload_skin(&active_session().await?, std::path::Path::new(&path), &variant).await?;
-    store_skin_url(result.skin_url.clone())?;
-    Ok(result)
-}
-
-#[tauri::command]
-async fn set_cape(cape_id: Option<String>) -> Result<cosmetics::Cosmetics, String> {
-    cosmetics::set_cape(&active_session().await?, cape_id.as_deref()).await
-}
-
-/// Status serwera Minecraft (gracze, ping, MOTD, ikona) przez Server List Ping.
-#[tauri::command]
-async fn server_status(address: String) -> Result<server_status::ServerStatus, String> {
-    Ok(server_status::query(&address).await)
-}
-
->>>>>>> Stashed changes
 /// Sprawdza wydanie wbudowanego moda na GitHubie (v3nn7/astrabuiltin).
 #[tauri::command]
 async fn check_builtin_mod_update() -> Result<builtin_mod::BuiltinUpdateInfo, String> {
@@ -797,20 +735,9 @@ pub fn run() {
             check_builtin_mod_update,
             update_builtin_mod,
             launch_instance,
-<<<<<<< Updated upstream
-=======
-            server_status,
-            get_cosmetics,
-            list_screenshots,
             search_modpacks,
             install_modpack,
             import_modpack_file,
-            reveal_screenshot,
-            upload_skin,
-            set_cape,
-            switch_account,
-            remove_account,
->>>>>>> Stashed changes
             close_launcher
         ])
         .run(tauri::generate_context!())
