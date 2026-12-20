@@ -76,7 +76,7 @@
       <div class="about-card">
         <div class="about-logo" aria-hidden="true"><span>A</span><i></i></div>
         <strong>Astra Launcher</strong>
-        <span>Wersja 0.1.0 • Beta</span>
+        <span>Wersja 0.1.1 • Beta</span>
         <p>Launcher Minecraft Java z profilami, modami i logowaniem Microsoft.</p>
         <div class="about-actions">
           {#if updateInfo?.updateAvailable}

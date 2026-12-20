@@ -58,7 +58,7 @@ dependencies = [
 
 [[package]]
 name = "astralauncher"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-trait",
  "dirs 5.0.1",
