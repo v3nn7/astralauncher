@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { Download, Layers, Moon, ShieldCheck, Sun, Zap } from "lucide-react";
 import { GitHubIcon } from "@/components/GitHubIcon";
+import { useLanguage } from "@/components/LanguageProvider";
+import { interpolate } from "@/lib/i18n";
 import { assetPath, SITE } from "@/lib/site";
 
 export function Hero() {
+  const { t } = useLanguage();
   const [night, setNight] = useState(true);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
 
@@ -87,16 +90,19 @@ export function Hero() {
         <div className="hero-top-row">
           <div className="pill">
             <span className="pill-dot" />
-            Wersja {SITE.version} · Minecraft {SITE.mcSupport}
+            {interpolate(t.hero.badge, {
+              version: SITE.version,
+              mcSupport: SITE.mcSupport,
+            })}
           </div>
           <button
             type="button"
             className="theme-toggle"
             onClick={() => setNight((prev) => !prev)}
-            aria-label={night ? "Przełącz scenę na dzień" : "Przełącz scenę na noc"}
+            aria-label={night ? t.hero.toDayLabel : t.hero.toNightLabel}
           >
             {night ? <Sun size={15} /> : <Moon size={15} />}
-            <span>{night ? "Dzień" : "Noc"}</span>
+            <span>{night ? t.hero.toDay : t.hero.toNight}</span>
           </button>
         </div>
 
@@ -107,34 +113,35 @@ export function Hero() {
         />
 
         <h1 className="hero-title">
-          Minecraft na Twoich zasadach. <span>Szybko i czysto.</span>
+          {t.hero.titleStart}
+          <span>{t.hero.titleAccent}</span>
         </h1>
 
-        <p className="hero-lead">{SITE.description}</p>
+        <p className="hero-lead">{t.hero.lead}</p>
 
         <div className="hero-cta">
           <a href={SITE.releasesUrl} target="_blank" rel="noreferrer" className="btn btn-lg btn-green">
             <Download size={19} />
-            Pobierz dla Windows
+            {t.hero.ctaDownload}
           </a>
           <a href={SITE.githubUrl} target="_blank" rel="noreferrer" className="btn btn-lg btn-ghost">
             <GitHubIcon size={18} />
-            Kod źródłowy
+            {t.hero.ctaSource}
           </a>
         </div>
 
         <div className="hero-meta">
           <span>
             <ShieldCheck size={16} color="#5ee27f" />
-            Logowanie Microsoft (XAL)
+            {t.hero.metaAuth}
           </span>
           <span>
             <Zap size={16} color="#ffae5e" />
-            Rust + Tauri 2 + Svelte
+            {t.hero.metaStack}
           </span>
           <span>
             <Layers size={16} color="#7bd4ff" />
-            Weryfikacja SHA-1
+            {t.hero.metaHash}
           </span>
         </div>
       </div>

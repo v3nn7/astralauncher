@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function CopyServerButton({ address }: { address: string }) {
+  const { t } = useLanguage();
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
@@ -22,12 +24,12 @@ export function CopyServerButton({ address }: { address: string }) {
       {copied ? (
         <>
           <Check size={16} color="#5ee27f" />
-          <span>Skopiowano!</span>
+          <span>{t.banners.copied}</span>
         </>
       ) : (
         <>
           <Copy size={16} />
-          <span>Kopiuj IP</span>
+          <span>{t.banners.copyIp}</span>
         </>
       )}
     </button>
