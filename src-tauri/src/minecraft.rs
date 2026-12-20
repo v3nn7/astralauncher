@@ -850,7 +850,7 @@ pub fn detect_java(preferred: &str) -> Option<PathBuf> {
         let candidate = Path::new(&java_home).join("bin").join(executable);
         if candidate.exists() { return Some(candidate); }
     }
-    None
+    crate::java::find_existing_java()
 }
 
 pub async fn install_and_launch(
@@ -862,7 +862,16 @@ pub async fn install_and_launch(
 ) -> Result<u32, String> {
     let reporter = LaunchReporter::new(app.clone());
     reporter.progress("prepare", "Sprawdzanie środowiska", 3, "Szukam Javy 21 i przygotowuję instalację…");
-    let java = detect_java(&preferences.java_path).ok_or_else(|| "Nie znaleziono Javy. Zainstaluj Java 21 i dodaj ją do PATH.".to_string())?;
+    let java = match detect_java(&preferences.java_path) {
+        Some(path) => path,
+        None => {
+            reporter.log("info", "Nie znaleziono lokalnej Javy — pobieram Java 21 (Eclipse Temurin JRE)...");
+            crate::java::download_java_21(|pct, detail| {
+                reporter.progress("java", "Pobieranie Java 21", pct, detail);
+            })
+            .await?
+        }
+    };
     reporter.log("info", format!("Wybrana Java: {}", java.display()));
     let game_root = default_game_root();
     let manager = VersionManager::new();

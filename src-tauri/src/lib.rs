@@ -1,5 +1,6 @@
 mod auth;
 mod builtin_mod;
+mod java;
 mod minecraft;
 mod modrinth;
 mod modpack;
