@@ -3,8 +3,7 @@
   import type { UnlistenFn } from '@tauri-apps/api/event';
   import Icon from './lib/components/Icon.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
-  import astraIcon from './assets/astra-icon-256.webp';
-  import loadingArt from './assets/loading-bg.webp';
+  import astraWordmark from './assets/astra-wordmark.webp';
   import {
     closeLauncher,
     chooseJavaExecutable,
@@ -420,7 +419,10 @@
 
     {#key activeView}<div class="workspace-content">
       {#if isLoading}
-        <div class="loading-state boot" style={`background-image: url(${loadingArt})`}><img class="loading-icon" src={astraIcon} alt="" /><strong>Budzenie Astry…</strong><span>Wczytujemy twoje profile</span><div class="loading-bar"><i></i></div></div>
+        <div class="boot-splash" role="status" aria-label="Ładowanie Astra Launcher" data-tauri-drag-region>
+          <img class="boot-logo" src={astraWordmark} alt="Astra" />
+          <div class="boot-spinner" aria-hidden="true"></div>
+        </div>
       {:else if activeView === 'home'}
         {#await import('./lib/components/Dashboard.svelte') then module}
           <svelte:component this={module.default} username={state.username} skinUrl={state.skinUrl} authenticated={state.authenticated} selectedProfile={selectedProfile} profiles={state.profiles} isLaunching={isLaunching} authBusy={authBusy} deviceCode={deviceCode} launchProgress={launchProgress} launchLogs={launchLogs} launchConsoleOpen={launchConsoleOpen} onToggleConsole={() => (launchConsoleOpen = !launchConsoleOpen)} onClearConsole={() => (launchLogs = [])} onPlay={() => void play()} onLogin={() => void login()} onOpenProfiles={() => navigate('profiles')} onOpenMods={() => navigate('mods')} onOpenServers={() => navigate('servers')} onJoinServer={joinServer} onSelectProfile={selectProfile} />
@@ -489,14 +491,10 @@
   .workspace-footer b { margin: 0 5px; color: #696f73; }
   .workspace-footer i { display: inline-block; width: 5px; height: 5px; margin-left: 3px; border-radius: 50%; background: var(--success); box-shadow: 0 0 6px var(--success); }
   .loading-state { display: flex; align-items: center; flex-direction: column; justify-content: center; min-height: 430px; color: #a5aaad; }
-  .loading-state.boot { position: relative; min-height: min(560px, 70vh); overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius); background-position: center; background-size: cover; image-rendering: pixelated; }
-  .loading-state.boot::before { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgba(8, 9, 12, 0.35), rgba(8, 9, 12, 0.85)); content: ''; }
-  .loading-state.boot > * { position: relative; }
-  .loading-icon { width: 72px; height: 72px; margin-bottom: 14px; image-rendering: pixelated; filter: drop-shadow(0 0 18px rgba(240, 122, 28, 0.55)); animation: boot-bob 1.6s ease-in-out infinite; }
-  @keyframes boot-bob { 50% { transform: translateY(-6px) rotate(-5deg); } }
-  .loading-bar { width: 180px; height: 6px; margin-top: 16px; overflow: hidden; border-radius: 3px; background: rgba(255, 255, 255, 0.1); }
-  .loading-bar i { display: block; width: 40%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-bright)); animation: boot-bar 1.1s ease-in-out infinite; }
-  @keyframes boot-bar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  .boot-splash { position: fixed; inset: 0; z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; background: #0e1012; }
+  .boot-logo { width: min(290px, 62vw); height: auto; filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.45)); animation: boot-logo-in 380ms cubic-bezier(.2,.9,.3,1) both; }
+  @keyframes boot-logo-in { from { opacity: 0; transform: scale(0.96) translateY(4px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+  .boot-spinner { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid rgba(255, 255, 255, 0.14); border-top-color: #f3a11a; animation: spin 780ms linear infinite; }
   .loading-state strong { color: #e1e3e5; font-size: 13px; }
   .loading-state span { margin-top: 6px; color: #858b8f; font-size: 10px; }
   @keyframes spin { to { transform: rotate(360deg); } }
