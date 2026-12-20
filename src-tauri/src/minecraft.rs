@@ -853,6 +853,19 @@ pub fn detect_java(preferred: &str) -> Option<PathBuf> {
     crate::java::find_existing_java()
 }
 
+fn has_fabric_api(mods_dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(mods_dir) else {
+        return false;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_lowercase();
+        if name.starts_with("fabric-api") && name.ends_with(".jar") {
+            return true;
+        }
+    }
+    false
+}
+
 pub async fn install_and_launch(
     profile: &crate::Profile,
     session: &MinecraftSession,
@@ -912,6 +925,22 @@ pub async fn install_and_launch(
     let profile_dir = game_root.join("profiles").join(&profile.id);
     let mods_dir = profile_dir.join("mods");
     std::fs::create_dir_all(&mods_dir).map_err(|e| e.to_string())?;
+    if profile.loader.eq_ignore_ascii_case("Fabric") && !has_fabric_api(&mods_dir) {
+        reporter.log("info", "Brak Fabric API w profilu — pobieram z Modrinth (wymagane dla zasobów i czcionek Astra Client)…");
+        reporter.progress("fabric-api", "Pobieranie Fabric API", 94, format!("Dopasowuję Fabric API do {}…", profile.version));
+        match crate::modrinth::install(
+            profile.id.clone(),
+            "P7dR8mSH".to_string(),
+            "Fabric API".to_string(),
+            profile.version.clone(),
+            "Fabric".to_string(),
+        )
+        .await
+        {
+            Ok(info) => reporter.log("info", format!("Zainstalowano {} {}.", info.name, info.version)),
+            Err(error) => reporter.log("error", format!("Nie udało się zainstalować Fabric API: {error}")),
+        }
+    }
     let logs_dir = profile_dir.join("logs");
     std::fs::create_dir_all(&logs_dir).map_err(|e| e.to_string())?;
     let log_path = logs_dir.join("latest-launch.log");
