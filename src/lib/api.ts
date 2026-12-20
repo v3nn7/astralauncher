@@ -265,3 +265,41 @@ export async function listenForModpackProgress(handler: (progress: ModpackProgre
   if (!isTauri()) return null;
   return listen<ModpackProgress>('modpack-progress', (event) => handler(event.payload));
 }
+
+// ---- Launcher updates (GitHub Releases) ----------------------------------------
+
+export interface LauncherUpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  updateAvailable: boolean;
+  tag: string;
+  downloadUrl: string | null;
+  assetName: string | null;
+  releaseUrl: string;
+  notes: string | null;
+  size: number | null;
+}
+
+export async function checkLauncherUpdate(): Promise<LauncherUpdateInfo> {
+  if (!isTauri()) {
+    return {
+      currentVersion: '0.1.0',
+      latestVersion: '0.1.0',
+      updateAvailable: false,
+      tag: 'v0.1.0',
+      downloadUrl: null,
+      assetName: null,
+      releaseUrl: 'https://github.com/v3nn7/astralauncher/releases/latest',
+      notes: null,
+      size: null
+    };
+  }
+  return invoke<LauncherUpdateInfo>('check_launcher_update');
+}
+
+export async function installLauncherUpdate(): Promise<string> {
+  if (!isTauri()) {
+    throw new Error('Aktualizacje launchera są dostępne w aplikacji desktopowej.');
+  }
+  return invoke<string>('install_launcher_update');
+}

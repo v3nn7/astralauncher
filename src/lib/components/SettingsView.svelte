@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { checkLauncherUpdate, installLauncherUpdate, type LauncherUpdateInfo } from '../api';
   import Icon from './Icon.svelte';
   import SelectMenu from './SelectMenu.svelte';
   import type { Preferences } from '../types';
@@ -13,6 +14,38 @@
 
   const memoryOptions = [4096, 6144, 8192, 12288, 16384];
   const memoryLabels = memoryOptions.map((memory) => `${memory / 1024} GB`);
+
+  let updateInfo: LauncherUpdateInfo | null = null;
+  let updateStatus = '';
+  let checkingUpdate = false;
+  let installingUpdate = false;
+
+  async function handleCheckUpdate() {
+    checkingUpdate = true;
+    updateStatus = '';
+    try {
+      updateInfo = await checkLauncherUpdate();
+      updateStatus = updateInfo.updateAvailable
+        ? `Dostępna nowa wersja ${updateInfo.tag}!`
+        : `Masz najnowszą wersję (${updateInfo.currentVersion}).`;
+    } catch (error) {
+      updateStatus = String(error);
+    } finally {
+      checkingUpdate = false;
+    }
+  }
+
+  async function handleInstallUpdate() {
+    installingUpdate = true;
+    updateStatus = 'Pobieranie instalatora…';
+    try {
+      updateStatus = await installLauncherUpdate();
+    } catch (error) {
+      updateStatus = String(error);
+    } finally {
+      installingUpdate = false;
+    }
+  }
 </script>
 
 <div class="settings-view page-enter">
@@ -40,7 +73,27 @@
     </div>
 
     <aside class="settings-side">
-      <div class="about-card"><div class="about-logo" aria-hidden="true"><span>A</span><i></i></div><strong>Astra Launcher</strong><span>Wersja 0.1.0 • Beta</span><p>Launcher Minecraft Java z profilami, modami i logowaniem Microsoft.</p><a class="outline-button full" href="https://github.com/v3nn7/astralauncher" target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Otwórz repozytorium</a></div>
+      <div class="about-card">
+        <div class="about-logo" aria-hidden="true"><span>A</span><i></i></div>
+        <strong>Astra Launcher</strong>
+        <span>Wersja 0.1.0 • Beta</span>
+        <p>Launcher Minecraft Java z profilami, modami i logowaniem Microsoft.</p>
+        <div class="about-actions">
+          {#if updateInfo?.updateAvailable}
+            <button class="primary-button small full" on:click={handleInstallUpdate} disabled={installingUpdate}>
+              <Icon name="download" size={14} /> {installingUpdate ? 'Pobieranie…' : `Zainstaluj ${updateInfo.tag}`}
+            </button>
+          {:else}
+            <button class="outline-button full" on:click={handleCheckUpdate} disabled={checkingUpdate}>
+              <Icon name="refresh" size={14} /> {checkingUpdate ? 'Sprawdzam…' : 'Sprawdź aktualizacje'}
+            </button>
+          {/if}
+          {#if updateStatus}
+            <small class="update-status">{updateStatus}</small>
+          {/if}
+          <a class="outline-button full" href="https://github.com/v3nn7/astralauncher" target="_blank" rel="noreferrer"><Icon name="link" size={14} /> Otwórz repozytorium</a>
+        </div>
+      </div>
       <div class="privacy-card"><Icon name="shield" size={17} /><div><strong>Twoje dane są lokalne</strong><p>Tokeny logowania są przechowywane w katalogu danych Astry i nie trafiają do naszego serwera.</p></div></div>
     </aside>
   </div>
@@ -98,6 +151,8 @@
   .about-card > strong { color: #e5e7e8; font-size: 15px; }
   .about-card > span { margin-top: 5px; color: #a1a6aa; font-size: 10px; }
   .about-card p { margin: 15px 0; color: #a1a6aa; font-size: 11px; line-height: 1.55; }
+  .about-actions { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+  .update-status { color: #b7bdc1; font-size: 10px; line-height: 1.4; }
   .outline-button.full { width: 100%; }
   .privacy-card { display: flex; align-items: flex-start; gap: 10px; padding: 14px; border: 1px solid rgba(255,255,255,0.085); border-radius: 10px; color: #c1c5c7; background: var(--panel); }
   .privacy-card :global(svg) { flex: 0 0 auto; color: var(--accent-bright); }

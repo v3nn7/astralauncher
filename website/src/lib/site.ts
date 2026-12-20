@@ -8,14 +8,13 @@ export function assetPath(path: string): string {
 export const SITE = {
   name: "Astra Launcher",
   shortName: "Astra",
-  tagline: "Nowoczesny launcher Minecraft: Java Edition",
+  tagline: "Modern Minecraft: Java Edition Launcher",
   description:
-    "Szybki i dopracowany launcher Minecraft: Java Edition zbudowany w Rust, Tauri 2 i Svelte. Logowanie Microsoft, profile Vanilla i Fabric, modpacki i mody z Modrinth oraz wbudowany Astra Client.",
+    "A fast, polished Minecraft: Java Edition launcher built with Rust, Tauri 2, and Svelte. Microsoft sign-in, Vanilla & Fabric profiles, Modrinth mods & modpacks, and the built-in Astra Client.",
+  githubRepo: "v3nn7/astralauncher",
   githubUrl: "https://github.com/v3nn7/astralauncher",
   releasesUrl: "https://github.com/v3nn7/astralauncher/releases/latest",
   issuesUrl: "https://github.com/v3nn7/astralauncher/issues",
-  serverAddress: "mysticube.pl",
-  serverName: "Mysticube",
   version: "0.1.0",
   mcSupport: "1.20.x · 1.21.x · 26.x",
 } as const;

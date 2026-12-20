@@ -129,12 +129,15 @@ export const TRANSLATIONS = {
       modrinthDescMid: " files and ",
       modrinthDescSuffix: " packs without manually copying folders.",
       modrinthCta: "Try it in the launcher",
-      serverEyebrow: "Featured Server",
-      serverTitle: "Play on {serverName}",
-      serverDesc:
-        "Copy the server address and jump straight in from Astra Launcher with a single click.",
-      copyIp: "Copy IP",
-      copied: "Copied!",
+      updatesEyebrow: "Auto Updates",
+      updatesTitle: "Always up to date",
+      updatesDesc:
+        "Astra Launcher checks GitHub Releases automatically so you get fixes and new features right away.",
+      updatesChecking: "Checking latest release…",
+      updatesLatest: "Latest: {version}",
+      updatesDate: "Released {date}",
+      updatesCta: "Download {version}",
+      updatesFallbackCta: "View releases",
     },
     download: {
       eyebrow: "Download",
@@ -280,12 +283,15 @@ export const TRANSLATIONS = {
       modrinthDescMid: " i paczki ",
       modrinthDescSuffix: " bez ręcznego kopiowania folderów.",
       modrinthCta: "Wypróbuj w launcherze",
-      serverEyebrow: "Polecany serwer",
-      serverTitle: "Zagraj na {serverName}",
-      serverDesc:
-        "Skopiuj adres serwera i dołącz prosto z poziomu Astra Launchera jednym kliknięciem.",
-      copyIp: "Kopiuj IP",
-      copied: "Skopiowano!",
+      updatesEyebrow: "Aktualizacje",
+      updatesTitle: "Zawsze aktualny",
+      updatesDesc:
+        "Astra Launcher automatycznie sprawdza GitHub Releases, więc od razu dostajesz poprawki i nowości.",
+      updatesChecking: "Sprawdzam najnowsze wydanie…",
+      updatesLatest: "Najnowsza: {version}",
+      updatesDate: "Wydano {date}",
+      updatesCta: "Pobierz {version}",
+      updatesFallbackCta: "Zobacz wydania",
     },
     download: {
       eyebrow: "Pobieranie",

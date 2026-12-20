@@ -11,10 +11,10 @@ import {
   Terminal,
   Wrench,
 } from "lucide-react";
-import { CopyServerButton } from "@/components/CopyServerButton";
 import { GitHubIcon } from "@/components/GitHubIcon";
 import { Hero } from "@/components/Hero";
 import { useLanguage } from "@/components/LanguageProvider";
+import { LatestReleaseCard } from "@/components/LatestReleaseCard";
 import { Navbar } from "@/components/Navbar";
 import { interpolate } from "@/lib/i18n";
 import { assetPath, SITE } from "@/lib/site";
@@ -183,23 +183,7 @@ export function LandingPage() {
               </div>
             </article>
 
-            <article className="banner-card">
-              <img
-                src={assetPath("/assets/server-default.webp")}
-                alt=""
-                className="banner-bg"
-                aria-hidden="true"
-              />
-              <div className="banner-overlay" aria-hidden="true" />
-              <div className="banner-content">
-                <div className="eyebrow">{t.banners.serverEyebrow}</div>
-                <h3>{interpolate(t.banners.serverTitle, { serverName: SITE.serverName })}</h3>
-                <p>{t.banners.serverDesc}</p>
-              </div>
-              <div className="banner-actions">
-                <CopyServerButton address={SITE.serverAddress} />
-              </div>
-            </article>
+            <LatestReleaseCard />
           </div>
         </section>
 

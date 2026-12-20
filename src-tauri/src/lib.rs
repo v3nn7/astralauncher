@@ -3,6 +3,7 @@ mod builtin_mod;
 mod minecraft;
 mod modrinth;
 mod modpack;
+mod updater;
 
 use auth::{DeviceCodeInfo, MinecraftSession};
 use serde::{Deserialize, Serialize};
@@ -677,6 +678,16 @@ async fn install_modpack(app: AppHandle, project_id: String) -> Result<Profile, 
 async fn import_modpack_file(app: AppHandle, path: String) -> Result<Profile, String> {
     modpack::import(&app, std::path::Path::new(&path)).await
 }
+#[tauri::command]
+async fn check_launcher_update() -> Result<updater::LauncherUpdateInfo, String> {
+    updater::check_update().await
+}
+
+#[tauri::command]
+async fn install_launcher_update() -> Result<String, String> {
+    updater::download_and_launch_installer().await
+}
+
 /// Sprawdza wydanie wbudowanego moda na GitHubie (v3nn7/astrabuiltin).
 #[tauri::command]
 async fn check_builtin_mod_update() -> Result<builtin_mod::BuiltinUpdateInfo, String> {
@@ -734,6 +745,8 @@ pub fn run() {
             set_mod_enabled,
             check_builtin_mod_update,
             update_builtin_mod,
+            check_launcher_update,
+            install_launcher_update,
             launch_instance,
             search_modpacks,
             install_modpack,

@@ -807,6 +807,32 @@ img {
   color: var(--green-light);
 }
 
+.release-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.release-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(94, 226, 127, 0.35);
+  background: rgba(47, 207, 90, 0.12);
+  color: var(--green-light);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.release-date {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 /* Download CTA */
 .download-box {
   position: relative;
